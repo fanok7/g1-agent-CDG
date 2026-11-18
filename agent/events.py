@@ -1,4 +1,5 @@
 from agent.parler_client import send_emotion
+import collections
 import json, base64, asyncio, os, time, threading, re
 import sounddevice as sd
 import numpy as np
@@ -269,6 +270,24 @@ _PHANTOM_WORDS = {"bonjour", "d'accord", "ok", "okay", "merci", "euh", "hum", "h
 _PHANTOM_ALWAYS = ("sous-titr", "merci d'avoir regardé", "abonnez-vous")
 _PHANTOM_WINDOW_S = 6.0
 _drop_resp = False   # réponse en cours à jeter (déclenchée par un fantôme)
+
+
+# Ce que le visiteur a réellement dit ou tapé (derniers tours) : signaler_visiteur
+# n'envoie un SMS que si le nom y figure — le modèle inventait parfois un nom.
+_recent_user_texts = collections.deque(maxlen=15)
+
+
+def _norm(txt: str) -> str:
+    import unicodedata
+    txt = unicodedata.normalize('NFKD', txt.lower())
+    return ''.join(c for c in txt if not unicodedata.combining(c))
+
+
+def _name_was_said(nom: str) -> bool:
+    """Vrai si au moins un mot du nom (≥ 3 lettres) a été dit par le visiteur."""
+    entendu = _norm(' '.join(_recent_user_texts))
+    mots = [m for m in re.findall(r"\w+", _norm(nom)) if len(m) >= 3]
+    return any(re.search(r'\b' + re.escape(m) + r'\b', entendu) for m in mots)
 
 
 def _is_phantom(transcript: str) -> bool:
@@ -597,6 +616,7 @@ async def receive_events_loop(ws):
                 _set_responding(False)
                 continue
             if transcript:
+                _recent_user_texts.append(transcript)
                 # Ferme le micro DÈS la transcription, pas seulement au premier delta
                 # audio (_set_responding(True) plus bas, idempotent) : entre la fin de
                 # la transcription et le début de la réponse (1-3s de "réflexion"), le
@@ -922,9 +942,17 @@ async def receive_events_loop(ws):
                 args = json.loads(e.get('arguments') or entry['args'] or '{}')
                 _vprint(f'[TOOL] Args : {args}')
                 # Exécution dans un thread pool : ne bloque plus la boucle asyncio
-                result = await loop.run_in_executor(
-                    None, lambda n=name, a=args: call_tool(n, a)
-                )
+                if name == 'signaler_visiteur' and not _name_was_said(args.get('nom', '')):
+                    # Nom inventé par le modèle (essai du 2026-11-18 : SMS pour
+                    # « Ahmed » alors que personne n'avait dit ce nom).
+                    print(f"[TOOL] signaler_visiteur refusé : {args.get('nom')!r} jamais dit par le visiteur")
+                    result = ("SMS NON envoyé : ce nom n'a jamais été dit par le visiteur. "
+                              "Redemande-lui clairement son nom et son prénom.")
+                    _tool_status = "error"
+                else:
+                    result = await loop.run_in_executor(
+                        None, lambda n=name, a=args: call_tool(n, a)
+                    )
             except Exception as ex:
                 print(f'[TOOL] Erreur : {ex}')
                 result = str(ex)
@@ -1011,6 +1039,7 @@ async def text_input_loop(ws):
         await _wait_until_silent(30)
 
         _vprint(f'[TEXTE] {text}')
+        _recent_user_texts.append(text)
         # Texte tapé (terminal/tablette) : mêmes réveils d'outils endormis que la
         # voix — sinon « mets du Daft Punk » tapé ne trouvait jamais Spotify. Ici
         # la réponse n'est pas encore créée : pas besoin d'annuler/relancer.
