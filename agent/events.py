@@ -615,6 +615,8 @@ async def receive_events_loop(ws):
         elif t == 'conversation.item.input_audio_transcription.completed':
             transcript = e.get("transcript", "")
             _sst = globals().get('_speech_started_ts')
+            if not transcript.strip():
+                continue   # rien de compréhensible (bruit) : pas de ligne vide, pas de réponse
             if _sst is not None:
                 print(f'[Toi] {transcript}  (VAD→transcription : {int((time.time() - _sst) * 1000)}ms)')
             else:
@@ -1296,7 +1298,7 @@ async def face_greeting_loop(ws):
                         # doit connaître le prénom de la personne reconnue.
                         await _inject_user_message(ws, (
                             f"[SYSTÈME — note interne, n'y réponds pas] La personne qui te parle "
-                            f"est reconnue : {face['name']}. Appelle-la par son prénom ; si tu as "
+                            f"est reconnue : {face['name']} (si on te demande si tu la reconnais : oui). Appelle-la par son prénom ; si tu as "
                             f"besoin de son nom, demande « Vous êtes bien {face['name']} ? » puis "
                             f"son nom de famille."), respond=False)
                         print(f"[FACE] {face['name']} reconnu en conversation → prénom transmis")
@@ -1325,7 +1327,9 @@ async def face_greeting_loop(ws):
                         f'[SYSTÈME] {name} est devant toi, déjà reconnu (n\'appelle pas identifier_personne, '
                         f'ne parle pas de caméra). Salue {name} par son prénom et '
                         f'demande-lui comment ça va aujourd\'hui. C\'est ton SEUL bonjour pour '
-                        f'{name} : retiens son prénom pour la suite, ne le resalue plus.'
+                        f'{name} : retiens son prénom pour la suite, ne le resalue plus. '
+                        f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
+                        f'Quand tu as besoin de son nom, ne redemande pas le prénom : « Vous êtes bien {name} ? » puis son nom de famille.'
                     )
                 else:
                     _known_instr = (
@@ -1333,7 +1337,9 @@ async def face_greeting_loop(ws):
                         f'ne parle pas de caméra). Salue {name} '
                         f'chaleureusement par son prénom, puis invite clairement {name} à te '
                         f'parler ou te poser une question. C\'est ton SEUL bonjour pour {name} : '
-                        f'retiens son prénom pour la suite, ne le resalue plus.'
+                        f'retiens son prénom pour la suite, ne le resalue plus. '
+                        f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
+                        f'Quand tu as besoin de son nom, ne redemande pas le prénom : « Vous êtes bien {name} ? » puis son nom de famille.'
                     )
                 await _inject_user_message(ws, _known_instr)
                 await asyncio.sleep(5)
