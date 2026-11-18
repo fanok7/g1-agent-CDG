@@ -104,6 +104,14 @@ réactions de fin de manche, consommé par main._gesture_cmd_loop."""
 
 # ── Divers ──────────────────────────────────────────────────────────────────
 
+SPEAKER_VERIFY_STATE = "/tmp/speaker_verify_state.json"
+"""{"verified": bool, "score": float, "ts": ...} — dernier résultat de
+vérification vocale "est-ce bien Samy ?" (agent/speaker_verify.py), écrit à
+chaque appel de verify_samy() pour diagnostic. Les tools qui gardent l'accès
+(tools/calendar_tool.py) appellent verify_samy() directement à chaque usage
+plutôt que de relire ce fichier — il ne sert qu'à l'observabilité (dernier
+score vu, utile pour calibrer _THRESHOLD)."""
+
 LAST_CONVERSATION_END = "/tmp/last_conversation_end"
 """Horodatage de fin de la dernière conversation, lu par face_greeting_loop
 pour ne pas saluer un inconnu juste après un départ (INCONNU_COOLDOWN).

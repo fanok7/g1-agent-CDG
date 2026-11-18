@@ -3,7 +3,8 @@ HAUT-PARLEUR DU ROBOT (au lieu de ceux de la tablette).
 
 Le Jetson rejoint lui-même le salon Daily via daily-python :
 
-    Responsable ──Daily──► haut-parleur du robot (AudioClient.PlayStream)
+    Responsable ──Daily──► Anker (config.AUDIO_OUTPUT='usb', mélangeur de robot/audio.py)
+                           ou haut-parleur du robot (AudioClient.PlayStream) en repli
                     ▲
     micro Cubilux ──┘  (chunks réutilisés de la capture existante)
 
@@ -43,11 +44,11 @@ _HANGOVER = 0.35           # s de silence avant de rouvrir le micro (évite le h
 # Cubilux est réglé bas (45 %, soit -27,5 dB) : la voix ne dépasse pas ~4 % de la
 # dynamique, donc le responsable entend faiblement. On amplifie ici, et NON dans
 # la capture de events.py, pour ne pas toucher à la chaîne de l'IA qui fonctionne.
-# Réglable sans modifier le code : ASSIST_MIC_GAIN=6 dans ~/.env.
+# Réglable sans modifier le code : ASSIST_MIC_GAIN=6 dans ~/.env (lu par config.py).
 # Valeur calée sur un enregistrement réel à 1 m : la voix crêtait à 4 % de la
 # dynamique, ×6 la porte à ~24 % — audible et net, tout en gardant assez de marge
 # pour quelqu'un qui parle fort ou de près avant d'écrêter.
-_MIC_GAIN = float(os.environ.get("ASSIST_MIC_GAIN", "6.0"))   # 6x ≈ +15,6 dB
+from config import ASSIST_MIC_GAIN as _MIC_GAIN   # 6x ≈ +15,6 dB par défaut
 
 _lock = threading.Lock()
 _client = None             # CallClient daily-python
@@ -132,7 +133,9 @@ def _speaker_loop():
     """Lit l'audio du salon et le joue sur le haut-parleur du robot."""
     try:
         from robot.hardware import get_audio_client
+        from robot.audio import usb_available, usb_write, usb_clear
         audio = get_audio_client()
+        use_usb = usb_available()     # config.AUDIO_OUTPUT='usb' → Anker
     except Exception as e:
         print("[CALL-AUDIO] AudioClient indisponible : {}".format(e), flush=True)
         return
@@ -158,12 +161,19 @@ def _speaker_loop():
             _parle_jusqua = time.time() + _HANGOVER
 
         try:
-            audio.PlayStream(_CHANNEL, stream_id, data)
+            if use_usb:
+                # File bornée à 0,5 s : pas de retard qui s'accumule dans l'appel.
+                usb_write('appel', np.frombuffer(data, dtype=np.int16), SPK_RATE, max_s=0.5)
+            else:
+                audio.PlayStream(_CHANNEL, stream_id, data)
         except Exception as e:
-            print("[CALL-AUDIO] PlayStream : {}".format(e), flush=True)
+            print("[CALL-AUDIO] Sortie audio : {}".format(e), flush=True)
 
     try:
-        audio.PlayStop(_CHANNEL)
+        if use_usb:
+            usb_clear('appel')
+        else:
+            audio.PlayStop(_CHANNEL)
     except Exception:
         pass
     print("[CALL-AUDIO] Sortie audio arrêtée.", flush=True)

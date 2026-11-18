@@ -1,9 +1,20 @@
 import threading
+import time
 from robot.gestures import execute_gesture, relacher_bras, ACTION_MAP
 from tools.registry import register
 
+# Le modèle enchaînait parfois le même geste (ex. applaudir à chaque commande de
+# musique, et deux fois quand une réponse était relancée) : un même geste
+# demandé par le modèle n'est rejoué qu'après ce délai.
+_MIN_GAP_S = 30.0
+_dernier = {}          # geste → horodatage du dernier lancement
+
 
 def _handler(geste: str) -> str:
+    now = time.time()
+    if now - _dernier.get(geste, 0.0) < _MIN_GAP_S:
+        return 'geste déjà fait il y a quelques secondes — ne le refais pas'
+    _dernier[geste] = now
     threading.Thread(target=execute_gesture, args=(geste,), daemon=True).start()
     return 'ok'
 
@@ -17,11 +28,8 @@ register(
     schema={
         'name': 'executer_geste',
         'description': (
-            "Exécute un geste physique du robot. C'est le SEUL tool de geste qui existe — "
-            "il n'y a pas de tool par geste (pas de 'serre_main', pas de 'saluer', etc.). "
-            "Appelle toujours 'executer_geste' avec le nom du geste voulu dans le paramètre "
-            "'geste' (ex: executer_geste(geste=\"serrer_main\")). "
-            "Appelle ce tool en parallèle de ta réponse, sans le mentionner."
+            "Seul tool de geste : le nom du geste va dans 'geste'. Seulement si un "
+            "geste est demandé ou accompagne un bonjour, un au revoir, des félicitations."
         ),
         'parameters': {
             'type': 'object',

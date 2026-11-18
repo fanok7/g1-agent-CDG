@@ -24,6 +24,19 @@ from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from tools.registry import register
+from agent.speaker_verify import verify_samy
+
+# agenda_du_jour / prochain_rendez_vous / rdv_creneau sont documentés comme
+# "à l'usage de Samy seulement" (voir config.py, --- AGENDA DE SAMY ---) mais
+# rien ne vérifiait techniquement qui parlait — n'importe quel visiteur
+# pouvait se faire passer pour Samy et obtenir le planning complet de
+# l'agence (noms/téléphones/emails des candidats). verify_samy() compare la
+# voix de qui parle en ce moment à l'empreinte enregistrée (agent/
+# speaker_verify.py, scripts/samy_voice_setup.py) — ne protège QUE ces trois
+# tools ; chercher_rdv_personne reste inchangé (double usage, voir plus bas).
+_SAMY_VOICE_REQUIRED_MSG = (
+    "Je ne peux pas communiquer l'agenda sans confirmer que c'est bien vous, Samy."
+)
 
 _TOKEN_FILE = os.path.expanduser("~/.google_calendar_token.json")
 _PARIS      = pytz.timezone("Europe/Paris")
@@ -216,6 +229,8 @@ def _fetch_range(service, time_min: datetime, time_max: datetime, max_results: i
 # ── Tool 1 : agenda du jour ───────────────────────────────────────────────────
 
 def _handler_agenda(date: str = "", **_kwargs) -> str:
+    if not verify_samy():
+        return _SAMY_VOICE_REQUIRED_MSG
     try:
         service = _get_service()
     except Exception as e:
@@ -250,6 +265,8 @@ def _handler_agenda(date: str = "", **_kwargs) -> str:
 # ── Tool 2 : prochains rendez-vous ───────────────────────────────────────────
 
 def _handler_prochain(nombre: int = 5, **_kwargs) -> str:
+    if not verify_samy():
+        return _SAMY_VOICE_REQUIRED_MSG
     try:
         nombre = max(1, min(int(nombre), 20))
     except (TypeError, ValueError):
@@ -417,6 +434,8 @@ def _parse_heure(heure_str: str):
 
 def _handler_creneau(heure: str = "", **_kwargs) -> str:
     """Retourne les RDV qui commencent dans la fenêtre [heure-15min, heure+15min] aujourd'hui."""
+    if not verify_samy():
+        return _SAMY_VOICE_REQUIRED_MSG
     if not heure or not heure.strip():
         return "Paramètre 'heure' requis (ex: '14h30' ou '14:30')."
 

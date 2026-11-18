@@ -2,7 +2,7 @@ from agent.parler_client import send_emotion
 import json, base64, asyncio, os, time, threading, re
 import sounddevice as sd
 import numpy as np
-from robot.audio import play_audio, find_microphone
+from robot.audio import play_audio, find_microphone, reset_audio
 from robot.hardware import get_audio_client
 from robot.led_manager import led
 from robot.gestures import execute_gesture
@@ -11,11 +11,13 @@ from tools.screenshot_tool import (send_image_email, FALL_RECIPIENT as _FALL_REC
                                    FIRE_RECIPIENT as _FIRE_RECIPIENT)
 
 from agent.text_input import input_queue as _text_input_queue
+from agent.session import wake_tool_group
+import agent.speaker_verify as _speaker_verify
 import analytics as _analytics   # statistiques anonymes (questions, langues, zones)
 
 try:
     from tablet_server.server import (push_chat, push_status, push_choices, push_lang,
-                                       push_lang_user, push_assist_confirm)
+                                       push_lang_user, push_assist_confirm, push_presence)
     _TABLET_AVAILABLE = True
 except Exception:
     _TABLET_AVAILABLE = False
@@ -65,7 +67,27 @@ _MIC_PRESENCE_GRACE_S = 12.0
 _last_voice_activity  = 0.0   # dernier signe de parole réelle (VAD serveur)
 
 
-def _someone_present() -> bool:
+async def _maybe_wake_dormant_tools(ws, transcript: str):
+    """Détection par mot-clé (PAS une décision du LLM — simple scan texte côté
+    serveur) : si un groupe de tools endormis correspond à ce que vient de
+    dire le visiteur, le réveille pour le reste de la session. Voir
+    DORMANT_GROUPS_IINTERIM (config.py) et wake_tool_group (agent/session.py).
+    No-op hors iinterim (le dict est vide dans ce cas).
+    \\b (limite de mot) plutôt qu'un simple "contient" : un mot-clé court comme
+    "rer" matchait sinon à l'intérieur d'un mot sans rapport (ex. "je
+    préférerais" contient "rer") — trouvé par simulation le 2026-11-12."""
+    if _config.ROBOT_MODE != "iinterim" or not transcript:
+        return
+    low = transcript.lower()
+    woke = False
+    for group_name, group in _config.DORMANT_GROUPS_IINTERIM.items():
+        if any(re.search(r'\b' + re.escape(kw) + r'\b', low) for kw in group["keywords"]):
+            if await wake_tool_group(ws, group_name):
+                woke = True
+    return woke
+
+
+def _read_presence() -> bool:
     try:
         with open(_FACE_STATE_FILE) as f:
             state = json.load(f)
@@ -74,6 +96,78 @@ def _someone_present() -> bool:
     if time.time() - state.get('ts', 0) > _FACE_STALE_SECS:
         return True
     return bool(state.get('faces'))
+
+
+# send_audio_loop appelle _someone_present() à chaque chunk micro (20 ms, soit
+# ~50 fois/s) : sans cache, face_id_state.json (embeddings 512-d inclus) était
+# relu et décodé à chaque fois sur la boucle asyncio. 0,5 s de cache est
+# invisible face à la fenêtre de conversation (_MIC_PRESENCE_GRACE_S = 12 s).
+_PRESENCE_CACHE_S = 0.5
+_presence_cache = (0.0, True)   # (horodatage de la dernière lecture, résultat)
+
+
+# Mémoire de présence : la détection de visage décroche d'une image à l'autre
+# (visage juste sous MIN_FACE_HEIGHT_PX, tête tournée…) — sans elle, le micro
+# s'ouvrait et se fermait en boucle et le visiteur ne pouvait pas commencer à
+# parler (constaté le 2026-11-17). On considère la personne présente tant qu'un
+# visage a été vu dans les config.MIC_PRESENCE_HOLD_S dernières secondes.
+_last_face_seen = 0.0
+
+
+def _someone_present() -> bool:
+    global _presence_cache, _last_face_seen
+    now = time.time()
+    if now - _presence_cache[0] >= _PRESENCE_CACHE_S:
+        present = _read_presence()
+        if present:
+            _last_face_seen = now
+        _presence_cache = (now, present)
+    return _presence_cache[1] or now - _last_face_seen < _config.MIC_PRESENCE_HOLD_S
+
+
+# ── Briques communes aux boucles d'injection (rps, texte, chute, feu, QR,
+#    salutation) ──────────────────────────────────────────────────────────────
+async def _wait_until_silent(max_wait_s: float, step: float = 0.5) -> None:
+    """Attend que le robot ait fini sa phrase en cours (flag RESPONDING), au
+    plus max_wait_s. Sans ça, response.create est rejeté par l'API et le
+    message injecté est perdu."""
+    for _ in range(round(max_wait_s / step)):
+        if not os.path.exists(_RESPONDING_FLAG):
+            return
+        await asyncio.sleep(step)
+
+
+def _consume_state(path: str, stale_s: float = None):
+    """Lit PUIS supprime un fichier d'état JSON déposé par un autre processus.
+    None s'il est absent, illisible, ou plus vieux que stale_s secondes
+    (résidu d'un crash précédent)."""
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path) as f:
+            state = json.load(f)
+        os.remove(path)
+    except (OSError, ValueError):   # FileNotFoundError, JSONDecodeError…
+        return None
+    if stale_s is not None and time.time() - state.get('ts', 0) > stale_s:
+        return None
+    return state
+
+
+async def _inject_user_message(ws, text: str, instructions: str = None,
+                               respond: bool = True) -> None:
+    """Injecte `text` comme un message utilisateur puis (si respond) demande
+    une réponse, avec des instructions forcées si fournies."""
+    await ws.send(json.dumps({
+        'type': 'conversation.item.create',
+        'item': {'type': 'message', 'role': 'user',
+                 'content': [{'type': 'input_text', 'text': text}]},
+    }))
+    if respond:
+        msg = {'type': 'response.create'}
+        if instructions:
+            msg['response'] = {'instructions': instructions}
+        await ws.send(json.dumps(msg))
 _RPS_GO_SIGNAL    = ipc.RPS_GO
 _RPS_GO_LEAD      = 0.1   # avance (s) sur la fin du TTS — compense le mouvement des doigts
 _FALL_STATE_FILE  = ipc.FALL_STATE
@@ -88,280 +182,12 @@ _TOOL_INSTRUCTIONS = {
     'demarrer_pfc': 'Dis exactement et uniquement ce texte, mot pour mot, avec enthousiasme : "3 ! 2 ! 1 ! Go !"',
 }
 
-# Mots interrogatifs EN DÉBUT de phrase = question OUVERTE -> pas de Oui/Non.
-# (uniquement en tête : "que" dans "voulez-vous que…" n'est pas interrogatif)
-_MOTS_OUVERTS_DEBUT = ('comment', 'quel', 'quelle', 'quels', 'quelles', 'que ', "qu'",
-                       'où', 'quand', 'pourquoi', 'combien', 'qui ', 'lequel', 'laquelle',
-                       'à quel', 'en quel',
-                       # anglais
-                       'how', 'what', 'where', 'when', 'why', 'which', 'who', 'whose',
-                       # espagnol / allemand / italien (débuts fréquents)
-                       'cómo', 'qué', 'dónde', 'cuándo', 'wie', 'was', 'wo', 'come', 'dove')
-# Mêmes mots interrogatifs mais recherchés N'IMPORTE OÙ dans la phrase (bornés
-# par des espaces) — couvre "pour quelle date... et à quelle heure..." où le
-# mot ouvrant n'est pas en toute première position (contrairement au check
-# ci-dessus qui ne regarde que le tout début).
-# PAS " que "/"qu'" ici : trop ambigu mid-phrase ("voulez-vous QUE je l'affiche"
-# est une vraie question fermée, "que" n'y est pas interrogatif) — seulement les
-# mots interrogatifs suffisamment distinctifs pour ne jamais apparaître dans une
-# tournure fermée normale.
-_MOTS_OUVERTS_PARTOUT = (' comment ', ' quel ', ' quelle ', ' quels ', ' quelles ',
-                         ' où ', ' quand ', ' pourquoi ', ' combien ',
-                         ' qui ', ' lequel ', ' laquelle ',
-                         ' how ', ' what ', ' where ', ' when ', ' why ', ' which ',
-                         ' who ', ' whose ',
-                         ' cómo ', ' qué ', ' dónde ', ' cuándo ',
-                         # PAS ' was '/' wo ' (allemand) : collision avec l'anglais
-                         # "was" (passé de "be") trop fréquente — reste couvert par
-                         # _MOTS_OUVERTS_DEBUT si en tête de phrase.
-                         ' wie ', ' come ', ' dove ')
-# Tournures typiques d'une vraie question fermée (oui/non), multilingue.
-_TOURNURES_FERMEES = ('voulez-vous', 'souhaitez-vous', 'désirez-vous', 'aimeriez-vous',
-                      'est-ce que', 'puis-je', 'avez-vous', 'êtes-vous', 'dois-je',
-                      'faut-il', 'confirmez-vous', "d'accord", 'peut-on', 'pouvez-vous',
-                      # anglais
-                      'do you', 'would you', 'are you', 'can i', 'shall i', 'may i',
-                      'have you', 'did you', 'is it', 'should i', 'want to',
-                      # espagnol / italien / allemand
-                      'quieres', 'desea', 'quiere', 'vuoi', 'möchten', 'wollen sie')
-
-# Verbes/tournures en tête de la partie GAUCHE d'un choix "X ou Y ?" — à
-# retirer pour ne garder que le nom de l'option (ex: "préférez-vous le QR code
-# ou le vocal ?" → "le QR code" une fois le verbe retiré). Triés du plus long
-# au plus court à l'usage (évite qu'un préfixe court coupe un préfixe long).
-_CHOICE_LEAD_STRIP = (
-    "est-ce que vous préférez", "est-ce que tu préfères",
-    "vous préférez plutôt", "vous préférez", "tu préfères",
-    "voulez-vous plutôt", "voulez-vous", "souhaitez-vous", "aimeriez-vous",
-    "préférez-vous", "désirez-vous",
-    "would you prefer", "do you prefer", "do you want",
+# Analyse de texte sans état pour les réflexes : voir agent/text_analysis.py.
+from agent.text_analysis import (  # noqa: E402
+    _extract_named_choices, _looks_like_yes_no, _asks_transport, _asks_body_state,
+    _proposes_assistance, _looks_fallback, _detect_lang, _LANG_NAMES,
+    _translation_target, _in_wrong_lang,
 )
-
-
-def _extract_named_choices(text):
-    """Détecte une question à choix NOMMÉS ("X ou Y ?") et en extrait les deux
-    options telles quelles, plutôt que de tomber sur un Oui/Non qui n'a aucun
-    rapport (ex: "QR code ou vocal ?"). Renvoie une liste de 2 libellés courts,
-    ou None si la phrase ne s'y prête pas (pas de séparateur, options trop
-    longues/vides → probablement une phrase complexe, pas un vrai choix simple)."""
-    q = _derniere_phrase(text).rstrip('?!. ').strip()
-    sep = ' ou ' if ' ou ' in q else (' or ' if ' or ' in q else None)
-    if sep is None:
-        return None
-    parts = q.split(sep)
-    if len(parts) != 2:
-        return None   # garde simple : un seul "ou", pas de choix à 3+ options ici
-    left, right = parts[0].strip(), parts[1].strip()
-    for lead in _CHOICE_LEAD_STRIP:
-        if left.startswith(lead):
-            left = left[len(lead):].strip()
-            break
-    right = right.split(',')[0].strip()   # coupe une clause qui continuerait après la 2e option
-    left = left.strip(" ?.!")
-    right = right.strip(" ?.!")
-    if not left or not right or len(left) > 28 or len(right) > 28:
-        return None   # trop long/vide → probablement pas un choix simple, ne pas deviner
-    return [left[0].upper() + left[1:], right[0].upper() + right[1:]]
-
-
-# Le robot enchaîne souvent plusieurs phrases ("Bonjour ... Comment puis-je
-# vous aider ?"). Pour juger la question, on ne regarde que la DERNIÈRE phrase,
-# pas tout le blabla d'avant.
-def _derniere_phrase(text):
-    parts = [p.strip() for p in re.split(r'[.!?]+', text or "") if p.strip()]
-    return parts[-1].lower() if parts else (text or "").strip().lower()
-
-
-def _looks_like_yes_no(text):
-    """N'affiche des boutons Oui/Non QUE pour une vraie question fermée.
-    On analyse la DERNIÈRE phrase : ouverte si elle commence par un mot
-    interrogatif (comment/quel/où…) → pas de boutons ; sinon oui/non seulement
-    si elle contient une tournure fermée (voulez-vous, avez-vous…)."""
-    t = (text or "").strip().lower()
-    if not t.endswith('?'):
-        return False
-    q = _derniere_phrase(t)                  # la vraie question, pas le "Bonjour…" d'avant
-    if q.startswith(_MOTS_OUVERTS_DEBUT):    # question ouverte -> pas de boutons
-        return False
-    padded = ' ' + q + ' '
-    if any(w in padded for w in _MOTS_OUVERTS_PARTOUT):  # ouverte ailleurs qu'en tête
-        return False                                      # ("pour quelle date...")
-    return any(tr in q for tr in _TOURNURES_FERMEES)
-
-
-# Réflexe code : le petit modèle oublie souvent d'appeler proposer_choix pour le
-# mode de transport → on détecte la question et on affiche les 4 boutons nous-mêmes.
-# Multilingue : on reconnaît une question qui parle de mode de déplacement, dans
-# n'importe quelle langue. Deux signaux : une tournure "comment vous déplacez",
-# OU la question liste au moins 2 modes (à pied / voiture / transport / vélo).
-_TRANSPORT_PHRASES = ('déplac', 'mode de transport', 'moyen de transport',
-                      'how will you travel', 'how would you like to travel', 'how do you want to travel',
-                      'getting there', 'cómo va a viajar', 'cómo quiere ir',
-                      'wie möchten sie reisen', 'come vuoi viaggiare', 'come vuoi andare')
-_MODE_WORDS = {
-    'pied':      ('à pied', 'a pied', ' foot', 'walk', 'a pie', 'zu fuß', ' fuß', 'a piedi', '徒歩', '歩'),
-    'voiture':   ('voiture', ' car', 'coche', ' auto', 'macchina', ' auto ', '車', '汽车'),
-    'transport': ('transport', 'transit', 'öffentlich', 'trasporto', 'transporte', '公共交通', '交通機関'),
-    'velo':      ('vélo', 'velo', ' bike', 'bici', 'fahrrad', '自転車', '自行车'),
-}
-
-
-def _asks_transport(text):
-    t = " " + (text or "").strip().lower()
-    if not t.rstrip().endswith('?'):
-        return False
-    if any(p in t for p in _TRANSPORT_PHRASES):
-        return True
-    modes = sum(1 for words in _MODE_WORDS.values() if any(w in t for w in words))
-    return modes >= 2   # la question liste plusieurs modes → c'est la question transport
-
-
-# Réflexe code : le modèle "mini" répond souvent "tout va bien" de mémoire à une
-# question sur son propre état physique, sans appeler etat_de_mon_corps (constaté
-# en pratique). On détecte la question dans la transcription UTILISATEUR (pas la
-# réponse, comme les autres réflexes ci-dessus) et on force l'appel du tool par
-# une instruction système injectée avant que le modèle ne réponde.
-_BODY_STATE_PHRASES = (
-    'tu vas bien', 'comment tu vas', 'comment vas-tu', 'ça va', 'ca va',
-    'tout va bien', 'tu fonctionnes', 'tu chauffes', 'tu as chaud',
-    'tu as mal', 'tu es blessé', 'est-ce que tu vas', 'dans quelle position',
-    'où sont tes bras', 'ou sont tes bras', 'tu es debout', 'tu es penché',
-    'quelqu\'un te tient', 'on te tient le bras',
-    # anglais
-    'are you ok', 'are you okay', 'how are you', 'are you fine',
-    'are you working', 'are you overheating', 'is everything ok',
-    'is everything okay', 'what position are you', 'where are your arms',
-    # espagnol / allemand / italien
-    'estás bien', 'como estas', 'cómo estás', 'geht es dir', 'wie geht es dir',
-    'stai bene', 'come stai',
-)
-
-
-def _asks_body_state(text):
-    t = (text or "").strip().lower()
-    return any(p in t for p in _BODY_STATE_PHRASES)
-
-
-# Le robot PROPOSE de contacter un humain. Le modèle "mini" oublie souvent
-# d'appeler le tool appeler_assistance (il récite juste la phrase), donc l'écran
-# de confirmation ne s'affichait pas. On détecte la proposition DANS ce que le
-# robot dit et on affiche l'écran par le CODE — même logique que le fallback
-# Oui/Non ci-dessus. Signal robuste : "appeler/contacter" + "responsable/agent/
-# quelqu'un", ou l'invitation explicite à toucher l'écran. Multilingue (fr/en/es/
-# de/it) car le robot parle dans la langue du visiteur.
-_ASSIST_PROPOSE = (
-    "oui, appeler", "oui appeler", "appeler un responsable", "contacter un responsable",
-    "contacte un responsable", "contacter un agent", "prévenir un responsable",
-    "pour confirmer", "sur l'écran", "sur l'ecran",
-    "yes, call", "call a staff", "contact a staff", "contact someone", "touch",
-    "on the screen", "to confirm",
-    "llamar a un responsable", "sí, llamar", "en la pantalla",
-    "einen mitarbeiter", "auf dem bildschirm",
-    "un responsabile", "sullo schermo",
-)
-
-
-def _proposes_assistance(text):
-    t = (text or "").lower()
-    return any(p in t for p in _ASSIST_PROPOSE)
-
-
-# "Fallback" = le robot n'a pas su répondre directement (aveu d'ignorance dans
-# sa réponse). Sert au taux de fallback de l'IA dans la télémétrie.
-_FALLBACK_PHRASES = (
-    "je ne sais pas", "je n'ai pas", "je ne peux pas", "je ne dispose pas",
-    "désolé", "je n'ai pas trouvé", "je ne trouve pas",
-    "i don't know", "i'm not sure", "i cannot", "i can't", "sorry", "i didn't find",
-)
-
-
-def _looks_fallback(text):
-    t = (text or "").lower()
-    return any(p in t for p in _FALLBACK_PHRASES)
-
-
-# Détection de la langue DANS la transcription de l'utilisateur → l'interface
-# tablette suit ce que le visiteur PARLE, sans dépendre du robot. Scripts non
-# latins = sûrs ; langues latines = score de mots-indices (None si pas assez de
-# signal → on ne change rien).
-_LANG_HINTS = {
-    'en': (' the ', ' you ', ' i ', ' is ', ' are ', ' to ', ' and ', ' want ', ' hello',
-           ' please', ' thank', ' where', ' how ', ' need', ' hotel', ' can ', " i'm ", ' would '),
-    'es': (' el ', ' la ', ' los ', ' hola', ' gracias', ' quiero', ' dónde', ' por favor',
-           ' sí ', ' hotel', ' buenos', ' quiere', ' necesito', ' quisiera'),
-    'de': (' der ', ' die ', ' das ', ' ich ', ' und ', ' ein ', ' hallo', ' danke',
-           ' möchte', ' wo ', ' hotel', ' brauche', ' bitte', ' ich möchte'),
-    # Pas de ' il '/' la ' ici : articles trop courts et ambigus (' il ' = pronom
-    # français très fréquent, ' la ' = partagé fr/es/it) — ils faisaient gagner
-    # l'italien à égalité sur une phrase française banale ("Il me faut...").
-    # Score décidé sur des marqueurs propres à l'italien uniquement.
-    'it': (' sono', ' ciao', ' grazie', ' voglio', ' dove', ' per favore',
-           ' hotel', ' vorrei', ' bisogno', ' buongiorno', ' che ', ' questo ',
-           ' vorrei ', ' posso '),
-    'fr': (' le ', ' la ', ' les ', ' je ', ' vous ', ' un ', ' une ', ' est ', ' et ',
-           ' bonjour', ' merci', ' oui', ' non', ' hôtel', ' où ', ' veux', ' voudrais', ' besoin'),
-}
-
-
-def _detect_lang(text):
-    t = " " + (text or "").strip().lower() + " "
-    if re.search(r'[぀-ヿ]', t):   # hiragana / katakana → japonais
-        return 'ja'
-    if re.search(r'[一-鿿]', t):   # idéogrammes (sans kana) → chinois
-        return 'zh'
-    if re.search(r'[؀-ۿ]', t):   # arabe
-        return 'ar'
-    scores = {lang: sum(1 for w in hints if w in t) for lang, hints in _LANG_HINTS.items()}
-    # Léger biais pro-français : la majorité des visiteurs parlent français, donc
-    # en cas d'égalité stricte avec une autre langue, le français gagne plutôt que
-    # de rester ambigu (une vraie langue étrangère marque toujours plusieurs points
-    # d'écart sur une phrase de taille normale, donc ce +0.5 ne l'empêche pas de
-    # l'emporter légitimement).
-    scores['fr'] += 0.5
-    top = max(scores.values())
-    if top < 1:
-        return None   # pas assez de signal → ne change rien
-    winners = [lang for lang, s in scores.items() if s == top]
-    if len(winners) > 1:
-        return None   # égalité entre plusieurs langues → ambigu, ne change rien
-    return winners[0]
-
-
-# Nom lisible de la langue, pour l'instruction injectée au modèle.
-_LANG_NAMES = {'fr': 'français', 'en': 'anglais', 'es': 'espagnol', 'de': 'allemand',
-               'it': 'italien', 'ar': 'arabe', 'zh': 'chinois', 'ja': 'japonais'}
-
-
-def _translation_target(lang):
-    """Langue cible de l'interprète (mode daneel) : chinois→français,
-    français→chinois. Langue NON détectée → on suppose un locuteur francophone
-    → cible chinois (évite la réponse en français par défaut). Autre langue
-    (en/es/de...) → None (conversation normale, le modèle s'adapte)."""
-    if not TRANSLATE_MODE:
-        return None
-    if lang == 'zh':
-        return 'fr'
-    if lang in ('fr', None):
-        return 'zh'
-    return None
-
-
-def _in_wrong_lang(out_text, tgt):
-    """Garde-fou interprète : la réponse en cours est-elle dans la mauvaise
-    langue (celle d'entrée au lieu de la cible) ?
-    Robustesse : le chinois = idéogrammes. Cible=fr → tout idéogramme est un
-    échec. Cible=zh → aucun idéogramme = pas du chinois : échec dès qu'on a
-    assez de texte (ou qu'une vraie langue est détectée) — mais on attend
-    l'idéogramme si le début n'est qu'un nom de marque latin (« Monoprix 是的 »)."""
-    has_cjk = bool(re.search(r'[一-鿿]', out_text))
-    if tgt == 'fr':
-        return has_cjk
-    if not has_cjk:
-        olang = _detect_lang(out_text)
-        if olang not in (None, 'zh'):
-            return True
-        return len(out_text.strip()) >= 12
-    return False
 
 
 async def _interpreter_response(ws, text):
@@ -455,7 +281,7 @@ def _fire_gesture(geste: str, min_gap: float = 6.0) -> bool:
 
 
 def _greet_now() -> bool:
-    return _fire_gesture('saluer')
+    return _fire_gesture('saluer', min_gap=60.0)
 
 
 def _maybe_reflex_gesture(text: str):
@@ -463,7 +289,7 @@ def _maybe_reflex_gesture(text: str):
     salut quand le robot dit bonjour/au revoir, applaudissements quand il félicite."""
     low = (text or '').lower()
     if any(w in low for w in _GREETING_WORDS):
-        _fire_gesture('saluer')
+        _fire_gesture('saluer', min_gap=60.0)
     elif any(w in low for w in _CONGRATS_WORDS):
         _fire_gesture('applaudir')
 
@@ -484,7 +310,13 @@ async def send_audio_loop(ws):
     _gate = {'open': False, 'last_above': 0.0}
     _HANGOVER_S = 0.5  # garde le micro ouvert 500ms après le dernier son fort
 
+    # Dernier passage du callback micro : il tourne 50 fois/s tant que le micro
+    # répond (même en silence) — s'il s'arrête alors que le flux est censé être
+    # ouvert, l'Anker a été débranché (voir la reconnexion plus bas).
+    _last_cb = {'t': time.time()}
+
     def cb(indata, frames, t, status):
+        _last_cb['t'] = time.time()
         data = indata[::2] if MICRO_SR == 48000 else indata
         samples = np.clip(data * 32767 * _config.MIC_GAIN, -32768, 32767).astype(np.int16)
         # Seuil RMS À HYSTÉRÉSIS : un seuil brut (couper chaque chunk de 20ms sous
@@ -507,29 +339,47 @@ async def send_audio_loop(ws):
                 _gate['open'] = False
             if not _gate['open']:
                 return
+        # Tap non intrusif pour la vérification du locuteur (agent/speaker_verify.py)
+        # — copie du même audio envoyé à OpenAI juste en dessous, jamais modifié ici.
+        # Protégé par try/except : une erreur dans ce module ne doit jamais remonter
+        # dans ce callback temps réel (thread audio de sounddevice).
+        try:
+            _speaker_verify.push_audio(samples.tobytes(),
+                                        MICRO_SR // 2 if MICRO_SR == 48000 else MICRO_SR)
+        except Exception:
+            pass
         loop.call_soon_threadsafe(q.put_nowait, samples.tobytes())
 
     # Retry court : à la reconnexion WS, cette boucle repart de zéro et retente
     # d'ouvrir le micro pendant que l'ancien flux (connexion précédente) finit
     # tout juste de se libérer côté ALSA (device exclusif) — sans retry, cette
     # race condition désactivait le micro pour le reste de la session.
-    stream = None
-    for attempt in range(4):
-        try:
-            stream = sd.InputStream(samplerate=MICRO_SR, channels=1, dtype='float32',
-                                     device=MICRO_INDEX, blocksize=int(MICRO_SR * 0.02),
-                                     callback=cb)
-            stream.start()
-            break
-        except Exception as e:
-            if attempt == 3:
-                print(f'[MICRO] Indisponible ({e}) après {attempt + 1} tentatives — '
-                      f'micro désactivé pour cette session, utilise le clavier.')
-                return
-            await asyncio.sleep(0.5)
+    async def _ouvrir(essais):
+        """Ouvre le micro (index recherché à chaque fois : il change quand l'Anker
+        est rebranché). None si impossible."""
+        global MICRO_INDEX, MICRO_SR
+        derniere_erreur = None
+        for attempt in range(essais):
+            try:
+                MICRO_INDEX, MICRO_SR = find_microphone()
+                s = sd.InputStream(samplerate=MICRO_SR, channels=1, dtype='float32',
+                                   device=MICRO_INDEX, blocksize=int(MICRO_SR * 0.02),
+                                   callback=cb)
+                s.start()
+                _last_cb['t'] = time.time()
+                return s
+            except Exception as e:
+                derniere_erreur = e
+                await asyncio.sleep(0.5)
+        print(f'[MICRO] Indisponible ({derniere_erreur}) — nouvel essai toutes les 3 s '
+              f'(le clavier reste utilisable).')
+        return None
 
-    print('[MICRO] Flux ouvert.')
-    _stream_open = True
+    stream = await _ouvrir(4)
+    if stream is not None:
+        print('[MICRO] Flux ouvert.')
+    _stream_open = stream is not None
+    _retry_at = 0.0
     try:
         while True:
             # Timeout : quand le flux est fermé, plus aucun chunk n'arrive, il faut
@@ -539,17 +389,52 @@ async def send_audio_loop(ws):
             except asyncio.TimeoutError:
                 chunk = None
             now = time.time()
-            busy = (os.path.exists(_RESPONDING_FLAG) or os.path.exists(_AI_PAUSED_FLAG)
-                    or now - _last_voice_activity <= _MIC_PRESENCE_GRACE_S)
+
+            # ── Reconnexion de l'Anker ──────────────────────────────────────────
+            # Micro absent, ou plus aucun callback depuis 3 s alors qu'il est censé
+            # être ouvert (Anker débranché) : on réinitialise l'audio (PortAudio ne
+            # voit un rebranchement qu'à sa réinitialisation) et on réessaie toutes
+            # les 3 s. La sortie (robot/audio.py) se rouvre d'elle-même au son suivant.
+            if stream is None or (_stream_open and now - _last_cb['t'] > 3.0):
+                if stream is not None:
+                    print('[MICRO] Plus aucun son du micro (Anker débranché ?) — '
+                          'réinitialisation audio…')
+                    try:
+                        stream.abort()
+                        stream.close()
+                    except Exception:
+                        pass
+                    stream = None
+                if now >= _retry_at:
+                    _retry_at = now + 3.0
+                    reset_audio()
+                    stream = await _ouvrir(1)
+                    _stream_open = stream is not None
+                    if stream is not None:
+                        print('[MICRO] Micro retrouvé — flux rouvert.')
+                continue
+            # La parole ne prolonge PLUS l'ouverture (2026-11-18) : chaque bruit pris
+            # pour une phrase relançait la fenêtre de 12 s et le micro restait ouvert
+            # sans personne devant. Seul un visage proche (≥ MIN_FACE_HEIGHT_PX côté
+            # Thor) le garde ouvert, MIC_PRESENCE_HOLD_S après le dernier vu.
+            busy = (os.path.exists(_RESPONDING_FLAG) or os.path.exists(_AI_PAUSED_FLAG))
             present = busy or _someone_present()
             if not present and _stream_open:
                 # Personne devant la caméra et pas de conversation : on ferme vraiment
                 # le flux ALSA (le micro n'est plus ouvert, pas seulement ignoré).
-                stream.stop()
+                try:
+                    stream.stop()
+                except Exception:
+                    pass
                 _stream_open = False
                 print('[MICRO] Fermé — aucune personne détectée devant la caméra.')
             elif present and not _stream_open:
-                stream.start()
+                try:
+                    stream.start()
+                except Exception:
+                    stream = None      # Anker débranché micro fermé → reconnexion au tour suivant
+                    continue
+                _last_cb['t'] = time.time()
                 _stream_open = True
                 print('[MICRO] Ouvert — présence détectée.')
             if chunk is None:
@@ -567,8 +452,12 @@ async def send_audio_loop(ws):
                 'audio': base64.b64encode(chunk).decode()
             }))
     finally:
-        stream.stop()
-        stream.close()
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
 
 
 async def _flush_results(ws, results):
@@ -593,6 +482,7 @@ async def receive_events_loop(ws):
     responding     = False
     rps_go_pending = False
     _audio_playing = False   # True pendant que play_audio tourne dans l'executor
+    resp_active    = False   # une réponse est en cours de génération côté OpenAI
     choix_appele   = False   # True si proposer_choix a été appelé pendant ce tour
 
     # État multi-tools : keyed par call_id (corrige la corruption scalaire)
@@ -658,6 +548,18 @@ async def receive_events_loop(ws):
                 globals()['_q_start'] = time.time()
                 globals()['_fallback_turn'] = False
                 globals()['_turn_tool_calls'] = []   # nouveau tour → reset (dataset)
+                if await _maybe_wake_dormant_tools(ws, transcript):
+                    # Les outils réveillés n'existaient pas quand la réponse à cette
+                    # phrase a démarré (le serveur la lance dès la fin de la parole,
+                    # avant la transcription) : sans relance, la 1re demande de
+                    # musique/vols/hôtel… échouait toujours. On annule la réponse en
+                    # cours et on la relance — même mécanisme que le garde-fou de langue.
+                    if resp_active:
+                        await ws.send(json.dumps({'type': 'response.cancel'}))
+                    responding = False
+                    audio_buf.clear()
+                    text_buf = ''
+                    await ws.send(json.dumps({'type': 'response.create'}))
             if transcript:
                 globals()['_body_state_turn'] = not TRANSLATE_MODE and _asks_body_state(transcript)
             if transcript and not TRANSLATE_MODE and _asks_body_state(transcript):
@@ -883,7 +785,11 @@ async def receive_events_loop(ws):
                 _set_responding(False)
                 _vprint('[G1] Écoute...')
 
+        elif t == 'response.created':
+            resp_active = True
+
         elif t == 'response.done':
+            resp_active = False
             globals()['_turn_tgt'] = None   # garde-fou interprète : tour terminé
             # _turn_retried n'est PAS remis à 0 ici : sinon une réponse régénérée
             # encore dans la mauvaise langue redéclenche le garde-fou indéfiniment
@@ -986,16 +892,10 @@ async def receive_events_loop(ws):
 
 async def rps_result_loop(ws):
     """Injecte le résultat RPS dans la conversation dès que la partie se termine."""
-    _RPS_RESULT = ipc.RPS_RESULT
     while True:
         await asyncio.sleep(1)
-        if not os.path.exists(_RPS_RESULT):
-            continue
-        try:
-            with open(_RPS_RESULT) as f:
-                result = json.load(f)
-            os.remove(_RPS_RESULT)
-        except Exception:
+        result = _consume_state(ipc.RPS_RESULT)
+        if result is None:
             continue
 
         r      = result.get('result', 'rate')
@@ -1004,12 +904,7 @@ async def rps_result_loop(ws):
         sp     = result.get('score_player', 0)
         sr     = result.get('score_robot', 0)
 
-        # Attendre que le robot ait fini de parler avant d'injecter le résultat
-        # (sinon response.create est rejeté et le résultat est perdu)
-        for _ in range(30):
-            if not os.path.exists(_RESPONDING_FLAG):
-                break
-            await asyncio.sleep(0.5)
+        await _wait_until_silent(15)
 
         if r == 'rate':
             msg = (f'[RPS] Geste du joueur non détecté. '
@@ -1026,15 +921,7 @@ async def rps_result_loop(ws):
                    f'Score : joueur {sp} — robot {sr}. '
                    f'Annonce le résultat de façon enthousiaste et propose une revanche.')
 
-        await ws.send(json.dumps({
-            'type': 'conversation.item.create',
-            'item': {
-                'type':    'message',
-                'role':    'user',
-                'content': [{'type': 'input_text', 'text': msg}],
-            }
-        }))
-        await ws.send(json.dumps({'type': 'response.create'}))
+        await _inject_user_message(ws, msg)
 
 
 async def text_input_loop(ws):
@@ -1054,28 +941,13 @@ async def text_input_loop(ws):
         if not text:
             continue
 
-        # Attendre que le robot ait fini de parler avant d'injecter (sinon
-        # response.create est rejeté et le message est perdu) — même garde
-        # que rps_result_loop.
-        for _ in range(60):
-            if not os.path.exists(_RESPONDING_FLAG):
-                break
-            await asyncio.sleep(0.5)
+        await _wait_until_silent(30)
 
         _vprint(f'[TEXTE] {text}')
-        await ws.send(json.dumps({
-            'type': 'conversation.item.create',
-            'item': {
-                'type':    'message',
-                'role':    'user',
-                'content': [{'type': 'input_text', 'text': text}],
-            }
-        }))
+        # Interprète : même déclenchement que pour la voix (traduction fr↔zh).
+        await _inject_user_message(ws, text, respond=not TRANSLATE_MODE)
         if TRANSLATE_MODE:
-            # Interprète : même déclenchement que pour la voix (traduction fr↔zh).
             await _interpreter_response(ws, text)
-        else:
-            await ws.send(json.dumps({'type': 'response.create'}))
 
 
 async def fall_alert_loop(ws):
@@ -1085,17 +957,8 @@ async def fall_alert_loop(ws):
     (cooldown) est géré côté détecteur."""
     while True:
         await asyncio.sleep(1)
-        if not os.path.exists(_FALL_STATE_FILE):
-            continue
-        try:
-            with open(_FALL_STATE_FILE) as f:
-                state = json.load(f)
-            os.remove(_FALL_STATE_FILE)
-        except (FileNotFoundError, json.JSONDecodeError):
-            continue
-
-        # Résidu d'un crash précédent : timestamp périmé → on ignore
-        if time.time() - state.get('ts', 0) > _FALL_STALE_SECS:
+        state = _consume_state(_FALL_STATE_FILE, _FALL_STALE_SECS)
+        if state is None:
             continue
 
         print('[FALL] Chute détectée → alerte proactive', flush=True)
@@ -1115,27 +978,16 @@ async def fall_alert_loop(ws):
 
         # Une chute est urgente : on attend juste que le robot finisse sa phrase
         # en cours (sinon response.create est rejeté), au plus ~3s.
-        for _ in range(6):
-            if not os.path.exists(_RESPONDING_FLAG):
-                break
-            await asyncio.sleep(0.5)
+        await _wait_until_silent(3)
 
-        await ws.send(json.dumps({
-            'type': 'conversation.item.create',
-            'item': {
-                'type': 'message',
-                'role': 'user',
-                'content': [{'type': 'input_text',
-                             'text': '[SYSTÈME URGENT] La caméra vient de détecter une '
-                                     'personne au sol (chute probable). Une photo a été '
-                                     'envoyée par email pour prévenir les secours.'}]
-            }
-        }))
         # On force le cri d'alerte exact, puis le robot rassure.
-        await ws.send(json.dumps({'type': 'response.create', 'response': {
-            'instructions': 'Dis fort, avec urgence, exactement ces mots pour commencer : '
-                            '"Homme à terre ! Homme à terre !" Puis, calmement, demande si la '
-                            'personne va bien et indique que tu as prévenu quelqu\'un par email.'}}))
+        await _inject_user_message(
+            ws,
+            '[SYSTÈME URGENT] La caméra vient de détecter une personne au sol '
+            '(chute probable). Une photo a été envoyée par email pour prévenir les secours.',
+            instructions='Dis fort, avec urgence, exactement ces mots pour commencer : '
+                         '"Homme à terre ! Homme à terre !" Puis, calmement, demande si la '
+                         'personne va bien et indique que tu as prévenu quelqu\'un par email.')
         await asyncio.sleep(5)
 
 
@@ -1146,17 +998,8 @@ async def fire_alert_loop(ws):
     (cooldown) est géré côté détecteur. Calqué sur fall_alert_loop."""
     while True:
         await asyncio.sleep(1)
-        if not os.path.exists(_FIRE_STATE_FILE):
-            continue
-        try:
-            with open(_FIRE_STATE_FILE) as f:
-                state = json.load(f)
-            os.remove(_FIRE_STATE_FILE)
-        except (FileNotFoundError, json.JSONDecodeError):
-            continue
-
-        # Résidu d'un crash précédent : timestamp périmé → on ignore
-        if time.time() - state.get('ts', 0) > _FIRE_STALE_SECS:
+        state = _consume_state(_FIRE_STATE_FILE, _FIRE_STALE_SECS)
+        if state is None:
             continue
 
         event = state.get('event', 'fire')   # 'fire' ou 'smoke'
@@ -1177,49 +1020,60 @@ async def fire_alert_loop(ws):
 
         # Un feu est urgent : on attend juste que le robot finisse sa phrase
         # en cours (sinon response.create est rejeté), au plus ~3s.
-        for _ in range(6):
-            if not os.path.exists(_RESPONDING_FLAG):
-                break
-            await asyncio.sleep(0.5)
+        await _wait_until_silent(3)
 
-        await ws.send(json.dumps({
-            'type': 'conversation.item.create',
-            'item': {
-                'type': 'message',
-                'role': 'user',
-                'content': [{'type': 'input_text',
-                             'text': f'[SYSTÈME URGENT] La caméra vient de détecter {quoi} '
-                                     '(incendie probable). Une photo a été envoyée par email '
-                                     'pour prévenir les secours.'}]
-            }
-        }))
         # On force le cri d'alerte exact, puis le robot guide vers la sortie.
-        await ws.send(json.dumps({'type': 'response.create', 'response': {
-            'instructions': 'Dis fort, avec urgence, exactement ces mots pour commencer : '
-                            '"Au feu ! Au feu !" Puis, calmement, demande aux personnes de '
-                            's\'éloigner et d\'évacuer vers la sortie, et indique que tu as '
-                            'prévenu quelqu\'un par email.'}}))
+        await _inject_user_message(
+            ws,
+            f'[SYSTÈME URGENT] La caméra vient de détecter {quoi} (incendie probable). '
+            'Une photo a été envoyée par email pour prévenir les secours.',
+            instructions='Dis fort, avec urgence, exactement ces mots pour commencer : '
+                         '"Au feu ! Au feu !" Puis, calmement, demande aux personnes de '
+                         's\'éloigner et d\'évacuer vers la sortie, et indique que tu as '
+                         'prévenu quelqu\'un par email.')
         await asyncio.sleep(5)
+
+
+async def battery_alert_loop(ws):
+    """Alerte batterie basse : sous config.BATTERY_ALERT_PCT, le robot prévient à
+    voix haute, puis répète toutes les config.BATTERY_ALERT_REPEAT_S secondes tant
+    que la batterie reste basse. Silence pendant la charge, et pendant un appel
+    d'assistance (l'IA est en sourdine, sa réponse serait jetée)."""
+    from robot import battery
+    derniere_alerte = 0.0
+    while True:
+        await asyncio.sleep(5)
+        try:
+            etat = battery.level()
+        except Exception as e:
+            print(f'[BATTERIE] Lecture impossible : {e}', flush=True)
+            await asyncio.sleep(55)
+            continue
+        if etat is None:
+            continue
+        soc, en_charge = etat
+        if (soc > _config.BATTERY_ALERT_PCT or en_charge
+                or os.path.exists(_AI_PAUSED_FLAG)
+                or time.time() - derniere_alerte < _config.BATTERY_ALERT_REPEAT_S):
+            continue
+        derniere_alerte = time.time()
+        print(f'[BATTERIE] {soc} % — alerte batterie basse', flush=True)
+        await _wait_until_silent(3)
+        await _inject_user_message(
+            ws,
+            f'[SYSTÈME] La batterie du robot est à {soc} %.',
+            instructions=f'Dis exactement, calmement : « Attention, ma batterie est faible : '
+                         f'{soc} %. Merci de me mettre en charge. » Rien d\'autre.')
 
 
 async def qr_alert_loop(ws):
     """Détecte les billets scannés passivement et les injecte dans la conversation."""
     while True:
         await asyncio.sleep(1)
-        if not os.path.exists(_QR_STATE_FILE):
+        state = _consume_state(_QR_STATE_FILE, _QR_STALE_SECS)
+        if state is None:
             continue
-        try:
-            with open(_QR_STATE_FILE) as f:
-                state = json.load(f)
-            os.remove(_QR_STATE_FILE)
-        except (FileNotFoundError, json.JSONDecodeError):
-            continue
-        if time.time() - state.get('ts', 0) > _QR_STALE_SECS:
-            continue
-        for _ in range(30):
-            if not os.path.exists(_RESPONDING_FLAG):
-                break
-            await asyncio.sleep(0.3)
+        await _wait_until_silent(9, step=0.3)
 
         passager = state.get('passager', '')
         vol      = state.get('vol', '')
@@ -1241,22 +1095,53 @@ async def qr_alert_loop(ws):
         # quand quelqu'un tient son téléphone ou billet devant la caméra)
         global _suppress_gestures_until
         _suppress_gestures_until = time.time() + 15.0
-        await ws.send(json.dumps({'type': 'conversation.item.create', 'item': {
-            'type': 'message', 'role': 'user',
-            'content': [{'type': 'input_text', 'text': texte}]
-        }}))
-        await ws.send(json.dumps({'type': 'response.create'}))
+        await _inject_user_message(ws, texte)
         await asyncio.sleep(3)
 
 
+async def tablet_presence_loop():
+    """Bascule l'écran tablette entre mode vitrine (personne à proximité) et
+    mode interactif (menu + invite à parler), selon face_id_state.json — le
+    même fichier, déjà filtré par distance (MIN_FACE_HEIGHT_PX, face_id.py),
+    que _someone_present() pour le micro. Boucle indépendante de
+    face_greeting_loop : celle-ci a sa propre logique de cooldown/conversation
+    qui n'a rien à voir avec la simple présence physique devant l'écran — la
+    mélanger ferait geler l'indicateur de présence pendant un échange en cours.
+    """
+    if not _TABLET_AVAILABLE:
+        return
+    while True:
+        await asyncio.sleep(1)
+        try:
+            with open(_FACE_STATE_FILE) as f:
+                state = json.load(f)
+            present = (time.time() - state.get('ts', 0) <= _FACE_STALE_SECS
+                       and bool(state.get('faces')))
+        except (FileNotFoundError, json.JSONDecodeError):
+            # Fail-open comme _someone_present() : en cas de doute, mode
+            # interactif plutôt que vitrine (moins gênant pour un visiteur
+            # déjà devant l'écran qu'une vitrine qui l'ignore).
+            present = True
+        push_presence(present)
+
+
+# Mémoire des personnes déjà saluées — au niveau du module pour SURVIVRE aux
+# reconnexions WebSocket (avant : remise à zéro à chaque reconnexion → le robot
+# resaluait les mêmes personnes). Connus : prénom → horodatage ; inconnus :
+# (empreinte de visage, horodatage). Mémoire vive seulement, aucune photo.
+_greeted_known: dict = {}
+_greeted_unknowns: list = []
+# Une conversation a eu lieu il y a moins de ce délai (s) : les visages présents
+# sont considérés comme déjà accueillis (la personne parle déjà au robot) — on
+# les mémorise sans injecter de nouveau « bonjour ».
+_GREET_SKIP_IF_TALKED_S = 120.0
+
+
 async def face_greeting_loop(ws):
-    greeted              = set()
-    # embeddings des inconnus déjà salués : liste de (vecteur np, timestamp)
-    _greeted_unknowns: list = []
     # confirmation : inconnu_id → (embedding accumulé, count)
     _pending_unknowns: dict = {}
     UNKNOWN_SIM_THRESHOLD = 0.4   # même seuil qu'InsightFace — même personne si > 0.4
-    UNKNOWN_FORGET_SEC    = 600.0  # oublier un inconnu après 10 min (resaluer s'il revient)
+    UNKNOWN_FORGET_SEC    = _config.GREET_MEMORY_S  # durée avant de resaluer quelqu'un
     CONFIRM_FRAMES        = 3      # frames consécutives avant de saluer
     INCONNU_COOLDOWN      = 25.0  # cooldown post-conversation uniquement
 
@@ -1299,37 +1184,46 @@ async def face_greeting_loop(ws):
         if time.time() - state.get('ts', 0) > _FACE_STALE_SECS:
             continue
 
+        now = time.time()
+        if now - max(_last_voice_activity, _last_conversation_end) < _GREET_SKIP_IF_TALKED_S:
+            # Quelqu'un parle déjà au robot : pas de « bonjour » de plus, mais on
+            # retient les visages présents pour ne pas les saluer plus tard.
+            for face in state.get('faces', []):
+                if face.get('name', 'Inconnu') != 'Inconnu':
+                    _greeted_known.setdefault(face['name'], now)
+                elif face.get('embedding'):
+                    _greeted_unknowns.append((np.array(face['embedding'], dtype=np.float32), now))
+            del _greeted_unknowns[:-50]      # borne la mémoire
+            continue
+
         for face in state.get('faces', []):
             name = face.get('name', 'Inconnu')
 
             # ── Personne connue ───────────────────────────────────────────────
             if name != 'Inconnu':
-                if name in greeted:
+                if time.time() - _greeted_known.get(name, 0.0) < UNKNOWN_FORGET_SEC:
                     continue
-                greeted.add(name)
+                _greeted_known[name] = time.time()
                 led.visage_reconnu()                           # 💜 Violet
                 threading.Timer(4.0, led.clear_vision).start()
                 print(f'[FACE] Personne reconnue : {name} → salutation')
                 _greet_now()
                 if _config.ROBOT_MODE == "iinterim":
                     _known_instr = (
-                        f'[SYSTÈME] La caméra vient de détecter {name}. Salue {name} '
-                        f'par son prénom et demande-lui comment il/elle va aujourd\'hui.'
+                        f'[SYSTÈME] {name} est devant toi, déjà reconnu (n\'appelle pas identifier_personne, '
+                        f'ne parle pas de caméra). Salue {name} par son prénom et '
+                        f'demande-lui comment ça va aujourd\'hui. C\'est ton SEUL bonjour pour '
+                        f'{name} : retiens son prénom pour la suite, ne le resalue plus.'
                     )
                 else:
                     _known_instr = (
-                        f'[SYSTÈME] La caméra vient de détecter {name}. Salue {name} '
+                        f'[SYSTÈME] {name} est devant toi, déjà reconnu (n\'appelle pas identifier_personne, '
+                        f'ne parle pas de caméra). Salue {name} '
                         f'chaleureusement par son prénom, puis invite clairement {name} à te '
-                        f'parler ou te poser une question.'
+                        f'parler ou te poser une question. C\'est ton SEUL bonjour pour {name} : '
+                        f'retiens son prénom pour la suite, ne le resalue plus.'
                     )
-                await ws.send(json.dumps({
-                    'type': 'conversation.item.create',
-                    'item': {
-                        'type': 'message', 'role': 'user',
-                        'content': [{'type': 'input_text', 'text': _known_instr}]
-                    }
-                }))
-                await ws.send(json.dumps({'type': 'response.create'}))
+                await _inject_user_message(ws, _known_instr)
                 await asyncio.sleep(5)
 
             # ── Inconnu ───────────────────────────────────────────────────────
@@ -1383,23 +1277,16 @@ async def face_greeting_loop(ws):
                 _greet_now()
                 if _config.ROBOT_MODE == "iinterim":
                     _unknown_instr = (
-                        '[SYSTÈME] La caméra vient de détecter une nouvelle personne '
-                        'inconnue devant toi. Dis-lui bonjour chaleureusement, puis '
-                        'demande-lui pour quel poste elle vient.'
+                        '[SYSTÈME] Une nouvelle personne inconnue est devant toi (n\'appelle aucun tool, '
+                        'ne parle pas de caméra). Dis-lui bonjour chaleureusement, puis '
+                        'pose la question d\'accueil prévue (rendez-vous, inscription ou mission).'
                     )
                 else:
                     _unknown_instr = (
-                        '[SYSTÈME] La caméra vient de détecter une nouvelle personne '
-                        'inconnue devant toi. Dis-lui bonjour chaleureusement, puis '
+                        '[SYSTÈME] Une nouvelle personne inconnue est devant toi (n\'appelle aucun tool, '
+                        'ne parle pas de caméra). Dis-lui bonjour chaleureusement, puis '
                         'invite-la clairement à te parler ou te poser une question.'
                     )
                 globals()['_greeting_turn'] = True
-                await ws.send(json.dumps({
-                    'type': 'conversation.item.create',
-                    'item': {
-                        'type': 'message', 'role': 'user',
-                        'content': [{'type': 'input_text', 'text': _unknown_instr}]
-                    }
-                }))
-                await ws.send(json.dumps({'type': 'response.create'}))
+                await _inject_user_message(ws, _unknown_instr)
                 await asyncio.sleep(5)

@@ -79,7 +79,7 @@ STREAM_FPS      = 12                    # plafond d'envoi du flux MJPEG (voir _g
 # parent). La RealSense ne sert qu'au scan de billet (scanner_billet), hors
 # périmètre métier d'iinterim (agence d'intérim) : on ignore ce flux dans ce
 # mode plutôt que de le traiter pour rien.
-ROBOT_MODE      = os.environ.get("ROBOT_MODE", "cdg").strip().lower()
+ROBOT_MODE      = os.environ.get("ROBOT_MODE", "iinterim").strip().lower()  # défaut = config.DEFAULT_MODE
 REALSENSE_ACTIVE = ROBOT_MODE != "iinterim"
 # ─────────────────────────────────────────────────────────────────────────────
 

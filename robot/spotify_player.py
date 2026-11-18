@@ -3,7 +3,8 @@ robot/spotify_player.py — Transport audio Spotify via librespot.
 
 librespot tourne comme device Spotify Connect ("G1 Robot"). On lit son flux
 PCM brut (pipe backend, 44100 Hz stéréo S16) sur stdout, on le convertit en
-16 kHz mono, et on l'envoie au haut-parleur du robot via AudioClient.PlayStream.
+mono, et on l'envoie sur l'Anker (config.AUDIO_OUTPUT='usb', mélangeur de
+robot/audio.py) — ou, en repli, au haut-parleur du robot via AudioClient.PlayStream.
 
 Le CONTRÔLE (play/pause/volume/titre) ne passe PAS par ici : il se fait via
 l'API Web Spotify dans tools/spotify_tool.py, qui pilote le device librespot.
@@ -23,6 +24,7 @@ import time
 import numpy as np
 
 import ipc
+from robot.audio import usb_available, usb_write, usb_clear
 
 _VERBOSE_LOGS = os.environ.get('G1_VERBOSE_LOGS', '0') == '1'
 
@@ -96,7 +98,7 @@ def stop() -> None:
 def _build_cmd() -> list:
     # Auth : credentials OAuth en cache (créés une fois via --enable-oauth, voir
     # SPOTIFY_SETUP.md). librespot 0.8 les réutilise → connexion headless.
-    name = os.environ.get('SPOTIFY_DEVICE_NAME', 'G1 Robot')
+    from config import SPOTIFY_DEVICE_NAME as name
     return [
         'librespot',
         '--name', name,
@@ -163,6 +165,7 @@ def _manager_loop() -> None:
         # Spotify) coupe la phrase en cours (#observé 2026-09-29).
         if not os.path.exists(_RESPONDING_FLAG):
             try:
+                usb_clear('musique')
                 get_audio_client().PlayStop(_CHANNEL)
             except Exception:
                 pass
@@ -177,6 +180,7 @@ def _pump_pcm(proc: subprocess.Popen, client) -> None:
     stream_id   = str(int(time.time() * 1000))
     was_responding = False
     sample_ratio   = _DST_RATE / _SRC_RATE
+    use_usb        = usb_available()   # config.AUDIO_OUTPUT='usb' → Anker
 
     while proc.poll() is None:
         with _lock:
@@ -198,7 +202,10 @@ def _pump_pcm(proc: subprocess.Popen, client) -> None:
         if responding != was_responding:
             if responding:
                 try:
-                    client.PlayStop(_CHANNEL)   # coupe la musique, priorité à la voix
+                    if use_usb:
+                        usb_clear('musique')      # coupe la musique, priorité à la voix
+                    else:
+                        client.PlayStop(_CHANNEL)
                 except Exception:
                     pass
                 stream_id = str(int(time.time() * 1000))
@@ -214,7 +221,13 @@ def _pump_pcm(proc: subprocess.Popen, client) -> None:
                 stereo = np.frombuffer(data[:n], dtype=np.int16).reshape(-1, _SRC_CH)
                 mono   = stereo.mean(axis=1)
                 # silence (device connecté mais rien ne joue) → ne pas occuper le canal
-                if np.max(np.abs(mono)) >= _SILENCE:
+                if np.max(np.abs(mono)) >= _SILENCE and use_usb:
+                    with _lock:
+                        g = _gain
+                    # Anker : rééchantillonné par le mélangeur ; file bornée à
+                    # 0,5 s pour ne pas accumuler de retard.
+                    usb_write('musique', mono, _SRC_RATE, gain=g, max_s=0.5)
+                elif np.max(np.abs(mono)) >= _SILENCE:
                     # resample 44100 → 16000
                     n_out = max(1, int(round(len(mono) * sample_ratio)))
                     out = np.interp(

@@ -1,0 +1,20 @@
+<svg viewBox="0 0 220 250" xmlns="http://www.w3.org/2000/svg">
+  <!-- Reconstruction vectorielle du logo i-interim (d'après logo_iinterim.jpg) —
+       mêmes couleurs échantillonnées sur l'original : violet #4F1E56, mauve
+       #CD7FB1 (candidat mis en avant par la loupe), orange #EC5A29. Vectoriel
+       pour rester net à toute taille (le JPEG d'origine, 200x200, devient
+       flou/granuleux une fois agrandi). -->
+  <g fill="#4F1E56">
+    <circle cx="55" cy="72" r="18"/>
+    <path d="M 23,180 C 21,128 37,116 55,116 C 73,116 89,128 87,180 Z"/>
+    <circle cx="165" cy="72" r="18"/>
+    <path d="M 133,180 C 131,128 147,116 165,116 C 183,116 199,128 197,180 Z"/>
+  </g>
+  <g fill="#CD7FB1">
+    <circle cx="110" cy="72" r="18"/>
+    <path d="M 78,180 C 76,128 92,116 110,116 C 128,116 144,128 142,180 Z"/>
+  </g>
+  <circle cx="118" cy="68" r="34" fill="none" stroke="#EC5A29" stroke-width="13"/>
+  <line x1="142" y1="92" x2="176" y2="126" stroke="#EC5A29" stroke-width="15" stroke-linecap="round"/>
+  <text x="110" y="235" text-anchor="middle" font-family="Montserrat, Arial, sans-serif" font-size="38" font-weight="800" fill="#4F1E56">i-intérim</text>
+</svg>

@@ -6,16 +6,11 @@ puis appel du webhook n8n qui fait la vraie recherche d'hôtels (scraping/API
 tierce côté n8n, hors de ce projet).
 """
 
-import os
-
 import requests
 
 from tools.registry import register
 
-# TODO: vérifier/mettre à jour cette URL de production n8n si elle change.
-N8N_HOTEL_WEBHOOK_URL = os.environ.get(
-    "N8N_HOTEL_WEBHOOK_URL", "https://n8n.i-interim.com/webhook/recherche-hotel"
-)
+from config import N8N_HOTEL_WEBHOOK_URL  # URL réglable dans config.py / .env
 
 _NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 _USER_AGENT = "Robot-G1-I-Interim/1.0"

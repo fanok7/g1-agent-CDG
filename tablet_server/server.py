@@ -55,6 +55,7 @@ templates = Jinja2Templates(directory=os.path.join(_BASE_DIR, "templates"))
 # ── État courant + abonnés SSE ──────────────────────────────────────────────
 _current_state = {"type": "idle"}
 _current_status = "ecoute"
+_current_presence = True   # True par défaut : pas de vitrine tant qu'aucune donnée caméra n'est arrivée
 _current_lang = "fr"   # langue de l'interface (pilotée par l'agent)
 _current_call = None   # appel d'assistance en cours : {room, url, motif} ou None
 _pending_confirm = None  # avertissement d'assistance vocal en attente : {motif, langue} ou None
@@ -153,6 +154,7 @@ async def index(request: Request):
         {
             "initial_state": json.dumps(_current_state),
             "initial_status": json.dumps(_current_status),
+            "initial_presence": json.dumps(_current_presence),
             "initial_choices": json.dumps(_current_choices),
             "initial_chat": json.dumps(_chat_history),
             # Table de traduction des boutons réflexes — source unique
@@ -184,6 +186,7 @@ async def events():
         try:
             yield f"data: {json.dumps({'display': _current_state})}\n\n"
             yield f"data: {json.dumps({'status': _current_status})}\n\n"
+            yield f"data: {json.dumps({'presence': _current_presence})}\n\n"
             yield f"data: {json.dumps({'lang': _current_lang})}\n\n"
             yield f"data: {json.dumps({'choices': _current_choices})}\n\n"
             if _current_call:   # appel en cours → la tablette le rejoint au (re)chargement
@@ -436,6 +439,19 @@ def push_status(status):
     global _current_status
     _current_status = status
     _broadcast({"status": status})
+
+
+def push_presence(present: bool):
+    """Bascule l'écran d'accueil tablette entre le mode interactif (menu +
+    'dites-moi ce qui vous amène') et le mode vitrine (filières qui recrutent,
+    en boucle) selon qu'un visage est détecté à proximité ou non. Source :
+    agent/events.py::tablet_presence_loop, qui relit face_id_state.json (même
+    fichier, déjà filtré par distance, que _someone_present() pour le micro)."""
+    global _current_presence
+    if present == _current_presence:
+        return
+    _current_presence = present
+    _broadcast({"presence": present})
 
 
 def push_choices(options):

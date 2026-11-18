@@ -1,0 +1,7 @@
+# Fins de ligne Unix partout : des fichiers édités sous Windows (CRLF) rendaient
+# les diffs illisibles (fichier entier marqué modifié).
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.svg text eol=lf
+*.pdf binary

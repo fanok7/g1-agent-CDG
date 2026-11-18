@@ -34,9 +34,7 @@ from tablet_server.server import (
 )
 
 # Webhook n8n qui prévient le responsable (→ ntfy dans le workflow fourni).
-N8N_ASSIST_WEBHOOK_URL = os.environ.get(
-    "N8N_ASSIST_WEBHOOK_URL", "https://n8n.i-interim.com/webhook/assistance"
-)
+from config import N8N_ASSIST_WEBHOOK_URL
 
 # ── Daily.co ────────────────────────────────────────────────────────────────
 # Deux modes, dans cet ordre de préférence :
@@ -45,13 +43,12 @@ N8N_ASSIST_WEBHOOK_URL = os.environ.get(
 #      le salon expire tout seul).
 #   2. DAILY_ROOM_URL → un salon fixe créé à la main dans le dashboard Daily
 #      (dépannage : aucune clé API nécessaire, mais salon permanent et partagé).
-DAILY_API_KEY = os.environ.get("DAILY_API_KEY", "").strip()
-DAILY_ROOM_URL = os.environ.get("DAILY_ROOM_URL", "").strip().rstrip("/")
+from config import DAILY_API_KEY, DAILY_ROOM_URL
 DAILY_API = "https://api.daily.co/v1/rooms"
 
 # Sécurité : si personne ne raccroche, l'IA ne doit pas rester muette pour
 # toujours → on lève le verrou automatiquement au bout de ce délai.
-_CALL_MAX_SECONDS = int(os.environ.get("ASSIST_CALL_TIMEOUT", "600"))   # 10 min
+from config import ASSIST_CALL_TIMEOUT as _CALL_MAX_SECONDS   # 10 min par défaut
 
 # Où passe la voix pendant l'appel :
 #   "robot"    → micro + haut-parleur DU ROBOT (daily-python sur le Jetson).
@@ -60,7 +57,7 @@ _CALL_MAX_SECONDS = int(os.environ.get("ASSIST_CALL_TIMEOUT", "600"))   # 10 min
 #   "tablette" → micro + HP de la tablette (navigateur). Full duplex grâce à
 #                l'annulation d'écho du navigateur. C'est le mode de SECOURS :
 #                mets ASSIST_AUDIO=tablette dans ~/.env pour y revenir.
-ASSIST_AUDIO = os.environ.get("ASSIST_AUDIO", "robot").strip().lower()
+from config import ASSIST_AUDIO
 
 
 def _creer_salon():
@@ -256,26 +253,21 @@ register(
     {
         "name": "appeler_assistance",
         "description": (
-            "Met le visiteur en relation VOCALE avec un responsable humain de "
-            "l'aéroport. Appelle ce tool dès qu'il demande de l'aide humaine ou une "
-            "assistance que tu ne peux pas fournir toi-même : fauteuil roulant, "
-            "mobilité réduite, parler à un agent/humain/responsable, problème "
-            "médical, bagage perdu, situation urgente. Avant d'appeler, préviens "
-            "brièvement le visiteur que tu contactes un responsable. Après l'appel "
-            "du tool tu passes en SOURDINE : l'humain prend le relais."
+            "Affiche l'écran de confirmation d'un appel vocal avec un responsable "
+            "humain (le visiteur confirme sur la tablette). Seulement quand il faut un "
+            "humain : mobilité réduite, demande d'un agent, problème médical, urgence. "
+            "Une seule fois ; s'il confirme, tu passes en sourdine."
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "motif": {
                     "type": "string",
-                    "description": "Motif court et clair de la demande, pour le responsable "
-                                   "(ex: 'fauteuil roulant porte K30', 'veut parler à un agent').",
+                    "description": "Motif court pour le responsable (ex: 'veut parler à un agent').",
                 },
                 "langue": {
                     "type": "string",
-                    "description": "Langue du visiteur (fr, en, es, de, it, ar, zh, ja) — "
-                                   "pour que le responsable sache dans quelle langue répondre.",
+                    "description": "Langue du visiteur (fr, en, es, de, it, ar, zh, ja).",
                 },
             },
             "required": ["motif"],

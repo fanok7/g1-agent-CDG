@@ -232,10 +232,10 @@ lancement**, via `--mode` :
 |------|------|-------|
 | **I-Interim** | `--mode iinterim` | Accueil agence intérim — agenda (RDV déjà pris), prise de RDV en self-service (QR Google Calendar), formations/badges CORSUR, Gmail, transport IDF |
 | **CDG** | `--mode cdg` | Accueil Terminal 2F CDG — vols temps réel, Google Maps, transport IDF |
-| **Daneel** | `--mode daneel` | Interprète français⇄chinois — traduit au lieu de répondre. Change aussi le **modèle** (`gpt-realtime-2.1-mini`), n'expose que 3 tools, et ne lance ni vision ni face_id |
+| **Daneel** | `--mode daneel` | Interprète français⇄chinois — traduit au lieu de répondre. N'expose que 3 tools, et ne lance ni vision ni face_id |
 
-Sans `--mode`, `main.py` retombe sur `_DEFAULT_MODE` codé en bas de `config.py`
-(aujourd'hui `"cdg"`) — modifiable directement si tu préfères ne jamais avoir à passer le
+Sans `--mode`, `main.py` retombe sur `DEFAULT_MODE` codé en haut de `config.py`
+(aujourd'hui `"iinterim"`) — modifiable directement si tu préfères ne jamais avoir à passer le
 flag sur ce robot.
 
 ---
@@ -246,11 +246,11 @@ flag sur ce robot.
 
 ```bash
 conda deactivate                       # si un env conda est actif — main.py veut le 3.8 SYSTÈME
-cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py --mode cdg
+cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py   # iinterim par défaut
 ```
 
 `--mode cdg` ou `--mode iinterim` choisit le personnage actif (voir § Mode d'accueil
-ci-dessus) — omissible, `main.py` retombe alors sur `_DEFAULT_MODE` dans `config.py`.
+ci-dessus) — omissible, `main.py` retombe alors sur `DEFAULT_MODE` dans `config.py`.
 
 > **Le répertoire de travail doit être `/home/unitree/unitree_sdk2_python`.** Le SDK Unitree initialise la couche DDS avec des chemins relatifs à ce dossier et lie l'interface `eth0` vers le robot ; lancé ailleurs, la connexion au robot échoue silencieusement.
 

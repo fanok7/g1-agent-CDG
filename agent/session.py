@@ -1,9 +1,30 @@
 import json
 import websockets
 from config import (REALTIME_URL, OPENAI_API_KEY, VOICE, SYSTEM_PROMPT, TRANSLATE_MODE,
-                    ROBOT_MODE)
+                    ROBOT_MODE, DORMANT_GROUPS_IINTERIM, DISABLED_TOOLS)
 from tools.registry import get_schemas
 from tools.datetime_tool import date_heure_fr
+
+# Tools endormis au démarrage de la session (voir DORMANT_GROUPS_IINTERIM,
+# config.py) — noms à exclure de la liste envoyée au modèle tant qu'aucun mot-
+# clé ne les a réveillés (agent/events.py détecte, wake_tool_group() ci-dessous
+# applique). Vide hors iinterim : les autres modes gardent tout actif.
+def _dormant_tool_names() -> set:
+    if ROBOT_MODE != "iinterim":
+        return set()
+    names = set()
+    for group in DORMANT_GROUPS_IINTERIM.values():
+        names.update(group["tools"])
+    return names
+
+# Tools jamais envoyés au modèle dans ce personnage (config.DISABLED_TOOLS).
+_DISABLED = set(DISABLED_TOOLS.get(ROBOT_MODE, ()))
+
+# État de session courant (une seule connexion WS à la fois dans ce process) :
+# noms de tools actifs envoyés au modèle, et groupes déjà réveillés (réveil
+# définitif, pas de rendormissement — voir config.py).
+_active_tool_names: set = set()
+_awakened_groups: set = set()
 
 
 def build_instructions() -> str:
@@ -36,8 +57,15 @@ async def connect():
 
     instructions = build_instructions()
 
+    global _active_tool_names, _awakened_groups
+    _awakened_groups = set()   # nouvelle session (reco WS incluse) → tout rendort
+
     schemas = get_schemas()
-    tools = [] if TRANSLATE_MODE else schemas
+    dormant = _dormant_tool_names()
+    active_schemas = [s for s in schemas
+                      if s['name'] not in dormant and s['name'] not in _DISABLED]
+    _active_tool_names = {s['name'] for s in active_schemas}
+    tools = [] if TRANSLATE_MODE else active_schemas
     await ws.send(json.dumps({
         'type': 'session.update',
         'session': {
@@ -100,5 +128,38 @@ async def connect():
             'tool_choice': 'auto',
         }
     }))
-    print(f'[AGENT] Session configurée — {len(tools)} tool(s) actif(s)')
+    print(f'[AGENT] Session configurée — {len(tools)} tool(s) actif(s)'
+          + (f', {len(dormant - _DISABLED)} endormi(s)' if dormant else '')
+          + (f', {len(_DISABLED)} désactivé(s)' if _DISABLED else ''))
     return ws
+
+
+async def wake_tool_group(ws, group_name: str):
+    """Réveille un groupe de tools endormis (iinterim uniquement — voir
+    DORMANT_GROUPS_IINTERIM, config.py) : renvoie un session.update avec la
+    liste de tools élargie. Appelée par agent/events.py dès qu'un mot-clé du
+    groupe apparaît dans la transcription du visiteur — jamais à l'initiative
+    du modèle, qui ignore l'existence de ces tools tant qu'ils dorment.
+    Réveil définitif pour le reste de la session (pas de rendormissement)."""
+    global _awakened_groups
+    if group_name in _awakened_groups or group_name not in DORMANT_GROUPS_IINTERIM:
+        return
+    _awakened_groups.add(group_name)
+
+    # get_schemas() renvoie déjà le format plat {'type':'function','name',...}
+    # (voir tools/registry.py) — pas besoin de re-envelopper.
+    all_schemas = {s['name']: s for s in get_schemas()}
+    deja_actifs = set(_active_tool_names)
+    for g in _awakened_groups - {group_name}:
+        deja_actifs.update(DORMANT_GROUPS_IINTERIM[g]['tools'])
+    nouveaux = (set(DORMANT_GROUPS_IINTERIM[group_name]['tools']) - _DISABLED) - deja_actifs
+    if not nouveaux:
+        return False      # groupe entièrement désactivé (ex. jeu sans mains) : rien à relancer
+    newly_active = (deja_actifs | nouveaux) - _DISABLED
+    tools = [all_schemas[name] for name in newly_active if name in all_schemas]
+
+    await ws.send(json.dumps({'type': 'session.update', 'session': {'tools': tools}}))
+    print(f"[AGENT] Groupe de tools réveillé : {group_name} "
+          f"(+{len(DORMANT_GROUPS_IINTERIM[group_name]['tools'])} tool(s), "
+          f"{len(tools)} actif(s) au total)")
+    return True

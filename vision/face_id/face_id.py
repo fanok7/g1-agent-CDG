@@ -112,7 +112,8 @@ SKIP          = 1       # traiter 1 frame sur SKIP
 THRESHOLD     = 0.4
 PAUSE_FILE    = ipc.VISION_PAUSE_FLAG  # créé par le jeu RPS → libérer /dev/video0
 
-# Hauteur mini de bbox (pixels, sur HEIGHT=960) pour qu'un visage soit retenu —
+# Hauteur mini de bbox (pixels) pour qu'un visage soit retenu — NB : l'UGREEN
+# livre en réalité du 1280x720 (pas 960, malgré la demande ci-dessus) —
 # en dessous, on considère la personne "trop loin" et on l'ignore complètement
 # (pas ajoutée à `found`, donc absente de face_id_state.json). Comme
 # identifier_personne, ce_que_je_vois, face_greeting_loop (salutation
@@ -123,7 +124,11 @@ PAUSE_FILE    = ipc.VISION_PAUSE_FLAG  # créé par le jeu RPS → libérer /dev
 # À calibrer sur site : se placer à la distance au-delà de laquelle le robot
 # ne doit plus réagir, relever la hauteur de bbox dans les logs (voir
 # detection_loop) à cette distance, et ajuster.
-MIN_FACE_HEIGHT_PX = 200
+# Calibré le 2026-11-18 sur une capture de référence : visiteur debout devant le
+# robot = visage de 123 px (reconnu, score 0,58) ; personnes au fond ≈ 20 px.
+# 110 = référence − ~10 % de marge. L'ancien 200 imposait d'être à moins d'1 m :
+# les gens à distance normale n'étaient jamais reconnus ni salués par leur nom.
+MIN_FACE_HEIGHT_PX = 110
 
 # ── InsightFace (GPU si disponible, sinon CPU) ────────────────────────────────
 import onnxruntime as _ort

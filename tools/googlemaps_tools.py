@@ -1,13 +1,11 @@
 """Google Maps API tools — HTTP client, tool functions, and OpenAI schemas in one place."""
 
-import os
 from typing import Callable, List, Optional
 import httpx
 
-# Robot static position — Terminal 2F, CDG Roissy. Used as the default centre
-# for every location-biased tool (search, route origin…).
-ROBOT_LAT = 49.0052
-ROBOT_LNG = 2.5770
+# Robot static position (config.py, Terminal 2F CDG) — default centre for every
+# location-biased tool (search, route origin…).
+from config import ROBOT_LAT, ROBOT_LNG, GOOGLE_MAPS_API_KEY
 
 _PLACES_BASE = "https://places.googleapis.com/v1"
 _GEOCODING_BASE = "https://maps.googleapis.com/maps/api/geocode/json"
@@ -19,7 +17,7 @@ class GoogleMapsError(Exception):
 
 
 def _api_key() -> str:
-    key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+    key = GOOGLE_MAPS_API_KEY
     if not key:
         raise RuntimeError("GOOGLE_MAPS_API_KEY is not set")
     return key

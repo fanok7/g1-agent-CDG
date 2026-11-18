@@ -48,9 +48,7 @@ _TABLET_PORT = 8000
 # choisissent eux-mêmes leur créneau de RDV — c'est le mode de prise de RDV
 # utilisé en pratique aujourd'hui, indépendant de creer_rdv (écriture directe
 # par le robot dans calendar_tool.py). Overridable via .env si le lien change.
-RDV_INTERIM_BOOKING_URL = os.environ.get(
-    "RDV_INTERIM_BOOKING_URL", "https://calendar.app.google/V1pLGm24Zn6LbtEN6"
-)
+from config import RDV_INTERIM_BOOKING_URL
 
 
 def _detect_lan_ip():
@@ -93,17 +91,10 @@ register(
     {
         "name": "proposer_choix",
         "description": (
-            "Affiche des boutons tactiles sur la tablette correspondant EXACTEMENT "
-            "aux options de la question fermée que tu viens de poser à l'oral — "
-            "alternative tactile à une réponse vocale. Appelle TOUJOURS cet outil "
-            "juste après avoir posé une question à choix fermé (un choix parmi plusieurs "
-            "options nommées), quel que soit le nombre d'options. Ne l'utilise JAMAIS pour "
-            "une question oui/non : celle-ci se pose à l'oral. "
-            "Exemple : question sur le "
-            "mode de transport -> options=" + choices.fmt(choices.TRANSPORT) + ". Ces libellés-là doivent être "
-            "repris EXACTEMENT (la tablette les traduit toute seule). Sinon : libellés "
-            "courts (1-3 mots), correspondant exactement à ce que l'utilisateur "
-            "pourrait dire à l'oral."
+            "Boutons tactiles sur la tablette pour la question à choix que tu viens "
+            "de poser à l'oral (jamais pour un oui/non). Mode de transport : options="
+            + choices.fmt(choices.TRANSPORT) + " EXACTEMENT (la tablette traduit). "
+            "Sinon : libellés courts (1-3 mots)."
         ),
         "parameters": {
             "type": "object",
@@ -201,8 +192,7 @@ def _html_escape(s):
 _QR_TEXT_MAX = 900
 
 # Pages publiques n8n : /note-save (POST texte → URL courte) et /note (GET la page).
-_N8N_NOTE_URL      = os.environ.get("N8N_NOTE_URL",      "https://n8n.i-interim.com/webhook/note")
-_N8N_NOTE_SAVE_URL = os.environ.get("N8N_NOTE_SAVE_URL", "https://n8n.i-interim.com/webhook/note-save")
+from config import N8N_NOTE_URL as _N8N_NOTE_URL, N8N_NOTE_SAVE_URL as _N8N_NOTE_SAVE_URL
 
 
 def _save_text_retrieval_qr(titre, contenu_texte):
@@ -247,11 +237,8 @@ register(
     {
         "name": "afficher_texte_ecran",
         "description": (
-            "Affiche un texte formaté (titre + contenu) en plein écran sur la "
-            "tablette du robot, accompagné d'un QR code permettant de récupérer ce "
-            "texte directement sur le téléphone de l'utilisateur. À utiliser "
-            "uniquement après confirmation explicite de l'utilisateur, pour une "
-            "information textuelle dense (listes, horaires, résultats multiples)."
+            "Affiche un texte (liste, horaires, adresse…) plein écran + QR pour le "
+            "récupérer sur téléphone. Seulement après accord du visiteur."
         ),
         "parameters": {
             "type": "object",
@@ -280,12 +267,8 @@ register(
     {
         "name": "afficher_qr_ecran",
         "description": (
-            "Génère et affiche un QR code générique en plein écran sur la tablette "
-            "du robot (un lien, un texte à récupérer, etc.). À utiliser uniquement "
-            "après confirmation explicite de l'utilisateur. Pour un itinéraire entre "
-            "deux lieux nommés, préfère afficher_plan_ecran qui montre une vraie carte. "
-            "Pour une info qui est fondamentalement du texte à lire, préfère "
-            "afficher_texte_ecran."
+            "QR code plein écran (un lien). Après accord du visiteur. Itinéraire → "
+            "afficher_plan_ecran ; texte à lire → afficher_texte_ecran."
         ),
         "parameters": {
             "type": "object",
@@ -335,7 +318,7 @@ def _afficher_plan_ecran_handler(titre, origine, destination, mode):
         )
 
     import requests
-    api_key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+    from config import GOOGLE_MAPS_API_KEY as api_key
     lat_o, lng_o = geo_origine["location"]["lat"], geo_origine["location"]["lng"]
     lat_d, lng_d = geo_dest["location"]["lat"], geo_dest["location"]["lng"]
     static_map = requests.get(
@@ -389,9 +372,9 @@ register(
     {
         "name": "afficher_plan_ecran",
         "description": (
-            "Affiche une vraie carte avec deux marqueurs (départ/arrivée), accompagnée "
-            "d'un QR code Google Maps navigable. À utiliser uniquement après confirmation "
-            "explicite de l'utilisateur, pour un itinéraire entre deux lieux nommés."
+            "Carte de l'itinéraire + QR Google Maps sur la tablette, et renvoie "
+            "distance et durée. À afficher d'office pour tout itinéraire, dès que le "
+            "mode de transport est connu."
         ),
         "parameters": {
             "type": "object",
@@ -406,9 +389,8 @@ register(
                     "type": "string",
                     "enum": ["driving", "walking", "transit", "bicycling"],
                     "description": (
-                        "Mode de transport. Doit TOUJOURS être demandé à l'utilisateur avant "
-                        "l'appel si non précisé — ne jamais deviner (driving=voiture, "
-                        "walking=à pied, transit=transport en commun, bicycling=vélo)."
+                        "driving=voiture, walking=à pied, transit=transports en commun, "
+                        "bicycling=vélo. Ne jamais deviner : le demander s'il n'est pas dit."
                     ),
                 },
             },
@@ -443,14 +425,9 @@ register(
     {
         "name": "demander_saisie",
         "description": (
-            "Affiche un clavier tactile sur la tablette pour que le visiteur saisisse "
-            "lui-même une ou plusieurs informations (nom, prénom, téléphone, email...) "
-            "au lieu de les dire à l'oral. Utile quand la reconnaissance vocale se trompe "
-            "sur un nom propre, dans un environnement bruyant, ou pour confirmer une "
-            "orthographe exacte (ex: avant chercher_rdv_personne ou creer_rdv). "
-            "Une fois validé par le visiteur, le contenu saisi t'arrive comme s'il te "
-            "l'avait dit à voix haute — continue la conversation normalement à partir de là "
-            "(par exemple en appelant chercher_rdv_personne avec le nom reçu)."
+            "Clavier tactile pour que le visiteur tape lui-même un nom, un téléphone… "
+            "quand la voix comprend mal (nom propre, bruit). Sa saisie t'arrive comme "
+            "s'il l'avait dite : continue normalement (ex. chercher_rdv_personne)."
         ),
         "parameters": {
             "type": "object",
@@ -465,9 +442,7 @@ register(
                     "minItems": 1,
                     "maxItems": _MAX_CHAMPS,
                     "description": (
-                        "Libellés des champs à saisir, dans l'ordre, DANS LA LANGUE du "
-                        "visiteur (ex: ['Prénom', 'Nom'] ou ['First name', 'Last name']). "
-                        "2 à 4 champs max."
+                        "Libellés des champs, dans l'ordre (ex: ['Prénom', 'Nom']). 4 max."
                     ),
                 },
             },

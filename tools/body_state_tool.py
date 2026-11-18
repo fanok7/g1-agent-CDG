@@ -55,16 +55,9 @@ register(
     {
         'name': 'etat_de_mon_corps',
         'description': (
-            "Lit les capteurs de TON PROPRE corps (articulations, IMU, températures "
-            "moteurs, tension). Appelle ce tool quand on te demande dans quelle "
-            "position tu es, où sont tes bras, si tu es debout ou penché, si tu "
-            "chauffes, si tu vas bien, si tout fonctionne, ou si quelqu'un te tient "
-            "le bras. Appelle-le aussi pour vérifier qu'un geste que tu viens de "
-            "faire a bien abouti. "
-            "Ne réponds JAMAIS de mémoire sur l'état de ton corps — tu n'as aucune "
-            "sensation en dehors de ce tool. "
-            "Attention : ce tool décrit TON corps, pas ce que tu vois autour de toi "
-            "(pour ça, utilise ce_que_je_vois)."
+            "Capteurs de TON corps (position des bras, posture, températures, "
+            "tension). Seulement quand on t'interroge sur ton état physique ou pour "
+            "vérifier un geste — PAS pour un simple « comment ça va ? » de politesse."
         ),
         'parameters': {'type': 'object', 'properties': {}, 'required': []},
     },

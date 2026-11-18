@@ -1,7 +1,7 @@
 """
 G1 Agent Interim — point d'entrée.
 
-python3.8 main.py                  # mode par défaut (config.py::_DEFAULT_MODE)
+python3.8 main.py                  # mode par défaut (config.py::DEFAULT_MODE)
 python3.8 main.py --mode iinterim  # personnage agence intérim
 python3.8 main.py --mode cdg       # personnage Terminal 2F CDG
 """
@@ -82,6 +82,10 @@ if _args.engine == "local" and "G1_LOCAL_LD_PRELOAD_DONE" not in os.environ:
     os.execv(sys.executable, [sys.executable] + sys.argv)
 
 import config
+# Transmet aux sous-processus (vision_server…) le mode RÉELLEMENT retenu : sans
+# --mode, ROBOT_MODE n'était pas dans l'environnement et vision_server retombait
+# sur son propre défaut ("cdg") même quand l'agent tournait en iinterim.
+os.environ["ROBOT_MODE"] = config.ROBOT_MODE
 import ipc
 
 import asyncio
@@ -133,7 +137,9 @@ from tablet_server.server import app as tablet_app
 from agent.parler_client import send_emotion
 from agent.session import connect
 from agent.events import (send_audio_loop, receive_events_loop, face_greeting_loop,
-                          rps_result_loop, qr_alert_loop, text_input_loop)
+                          rps_result_loop, qr_alert_loop, text_input_loop,
+                          tablet_presence_loop, fall_alert_loop, fire_alert_loop,
+                          battery_alert_loop)
 # Réaction verbale pendant la poignée de main capteur-pilotée (tool serrer_main).
 # S'auto-désactive si shake_hand_tool n'est pas chargé (mode daneel).
 from agent.shake_hand_loop import shake_hand_event_loop
@@ -292,6 +298,15 @@ async def _gesture_cmd_loop() -> None:
             print(f"[GESTURE] Erreur lecture cmd : {e}")
 
 
+def _alert_loops(ws) -> list:
+    """Boucles d'alerte chute/feu, seulement si le module est activé dans
+    config.py (et jamais en daneel, où la vision n'est pas lancée)."""
+    if config.ROBOT_MODE == "daneel":
+        return []
+    return ([fall_alert_loop(ws)] if config.FALL_DETECTION else []) + \
+           ([fire_alert_loop(ws)] if config.FIRE_DETECTION else [])
+
+
 _daneel_intro_done = False
 
 
@@ -350,9 +365,11 @@ async def run():
     led.init(get_audio_client())   
     led.idle()
     spotify_player.start()
-    if not config.TRANSLATE_MODE:
+    if not config.TRANSLATE_MODE and config.INSPIRE_HANDS:
         # Interprète (daneel) : pas de mouvement idle des doigts — le bruit des
         # moteurs de mains se capte sur le micro du robot pendant la visio.
+        # Mains démontées (config.INSPIRE_HANDS = False) : rien à animer, et
+        # chaque tentative Modbus finissait en « Connection … failed: timed out ».
         threading.Thread(target=hand_idle.start, daemon=True).start()
     threading.Thread(target=_terminal_input_loop, daemon=True).start()
     threading.Thread(target=_start_tablet_server, daemon=True).start()
@@ -380,9 +397,15 @@ async def run():
         infra += [
             asyncio.ensure_future(_supervise(VISION_SRV_SCRIPT, "vision_server", PYTHON38)),
             #asyncio.ensure_future(_supervise(FACE_ID_SCRIPT,    "face_id",       MINICONDA_PYTHON)),
-            #asyncio.ensure_future(_supervise(VISION_FALL_SCRIPT, "fall_detection", PYTHON38, ["-c", VISION_FALL_CONFIG])),
-            #asyncio.ensure_future(_supervise(VISION_FIRE_SCRIPT, "fire_detection", PYTHON38, ["-c", VISION_FIRE_CONFIG])),
         ]
+        # Chute / feu : activés par config.FALL_DETECTION / config.FIRE_DETECTION
+        # (sous-processus ici + boucle d'alerte dans le gather plus bas).
+        if config.FALL_DETECTION:
+            infra.append(asyncio.ensure_future(_supervise(
+                VISION_FALL_SCRIPT, "fall_detection", PYTHON38, ["-c", VISION_FALL_CONFIG])))
+        if config.FIRE_DETECTION:
+            infra.append(asyncio.ensure_future(_supervise(
+                VISION_FIRE_SCRIPT, "fire_detection", PYTHON38, ["-c", VISION_FIRE_CONFIG])))
     infra += [
         asyncio.ensure_future(_gesture_cmd_loop()),
     ]
@@ -414,12 +437,13 @@ async def run():
                     send_audio_loop(ws),
                     receive_events_loop(ws),
                     face_greeting_loop(ws),
+                    tablet_presence_loop(),
                     rps_result_loop(ws),
                     text_input_loop(ws),
-                    #fall_alert_loop(ws),
-                    #fire_alert_loop(ws),
                     qr_alert_loop(ws),
+                    battery_alert_loop(ws),
                     shake_hand_event_loop(ws),
+                    *_alert_loops(ws),
                 )
             except asyncio.CancelledError:
                 raise   # arrêt volontaire (Ctrl+C) → surtout ne pas reconnecter
@@ -434,10 +458,8 @@ async def run():
                         await ws.close()
                     except Exception:
                         pass
-                try:
-                    get_audio_client().PlayStop('chat')
-                except Exception:
-                    pass
+                from robot.audio import stop_audio
+                stop_audio()   # coupe la voix, sur l'Anker comme sur le robot
                 try:
                     os.remove(ipc.RESPONDING_FLAG)
                 except FileNotFoundError:

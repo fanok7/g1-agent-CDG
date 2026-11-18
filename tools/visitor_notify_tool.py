@@ -10,7 +10,6 @@ la réponse au visiteur.
 """
 
 import json
-import os
 import threading
 import time
 from datetime import datetime
@@ -26,17 +25,16 @@ _PARIS = pytz.timezone("Europe/Paris")
 
 # Lus à l'import (comme les autres webhooks du projet) : modifier .env n'a
 # d'effet qu'après relance de main.py.
-_SMS_GATEWAY_URL       = os.environ.get("SMS_GATEWAY_URL", "")
-_SMS_GATEWAY_USER      = os.environ.get("SMS_GATEWAY_USER", "")
-_SMS_GATEWAY_PASS      = os.environ.get("SMS_GATEWAY_PASS", "")
-_SMS_GATEWAY_DEVICE_ID = os.environ.get("SMS_GATEWAY_DEVICE_ID", "")
-_SMS_SAMY_PHONE        = os.environ.get("SMS_SAMY_PHONE", "")
+from config import (SMS_GATEWAY_URL as _SMS_GATEWAY_URL,
+                    SMS_GATEWAY_USER as _SMS_GATEWAY_USER,
+                    SMS_GATEWAY_PASS as _SMS_GATEWAY_PASS,
+                    SMS_GATEWAY_DEVICE_ID as _SMS_GATEWAY_DEVICE_ID,
+                    SMS_SAMY_PHONE as _SMS_SAMY_PHONE)
 
 # Écran de notification de Samy (ESP32, voir Projet/écran interactif) — best-effort
 # en plus du SMS, pas un remplacement : on garde le SMS tant que l'écran n'a pas
 # fait ses preuves. URL typique : http://<ip-lan-esp32>/notify.
-_SAMY_SCREEN_URL   = os.environ.get("SAMY_SCREEN_URL", "")
-_SAMY_SCREEN_TOKEN = os.environ.get("SAMY_SCREEN_TOKEN", "")
+from config import SAMY_SCREEN_URL as _SAMY_SCREEN_URL, SAMY_SCREEN_TOKEN as _SAMY_SCREEN_TOKEN
 
 # Anti-spam : le modèle "mini" rappelle parfois un tool plusieurs fois pour le
 # même événement (oubli/répétition, cf. autres réflexes du projet). Sans
@@ -139,26 +137,18 @@ register(
         "type": "function",
         "name": "signaler_visiteur",
         "description": (
-            "Prévient Samy par SMS. Sans 'message' : annonce standard qu'un visiteur "
-            "est arrivé. Avec 'message' : transmet ce texte précis à la place (ex: le "
-            "visiteur demande de transmettre une information particulière à Samy). "
-            "RÈGLE STRICTE sur le timing : pose D'ABORD la question de confirmation "
-            "('Je peux prévenir Samy... ?') SEUL, comme TOUTE ta réponse de ce tour — "
-            "n'appelle PAS ce tool dans le même tour que la question, même si tu es "
-            "confiant que le visiteur va dire oui. Appelle-le UNIQUEMENT au tour SUIVANT, "
-            "après avoir reçu sa réponse orale explicite ('oui'). N'interroge PAS "
-            "l'agenda — pour chercher un rendez-vous existant, utiliser "
-            "chercher_rdv_personne séparément."
+            "Prévient Samy par SMS (sans 'message' : annonce d'arrivée ; avec : ce "
+            "texte précis). JAMAIS dans le même tour que la question « Je peux prévenir "
+            "Samy ? » : seulement au tour suivant, après un « oui » explicite."
         ),
         "parameters": {
             "type": "object",
             "properties": {
-                "nom": {"type": "string", "description": "Nom (et prénom si donné) du visiteur. Laisse vide si une personne connue est reconnue devant la caméra ; sinon, demande le nom d'abord."},
+                "nom": {"type": "string", "description": "Nom (et prénom si donné) du visiteur."},
                 "message": {
                     "type": "string",
                     "description": (
-                        "Optionnel. Contenu précis à transmettre à Samy, si le visiteur "
-                        "a une demande particulière plutôt qu'une simple annonce d'arrivée."
+                        "Optionnel : texte précis à transmettre à Samy."
                     ),
                 },
             },

@@ -127,3 +127,5 @@ register(
     },
     handler=_handler_badge
 )
+
+

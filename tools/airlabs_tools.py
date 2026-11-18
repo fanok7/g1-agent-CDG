@@ -1,21 +1,21 @@
 """Airlabs API tools — HTTP client, tool functions, and OpenAI schemas in one place."""
 
 import json
-import os
 from typing import Callable, Optional
 import httpx
+
+from config import AIRLABS_API_KEY
 
 # --- HTTP client ---
 
 _BASE_URL = "https://airlabs.co/api/v9"
-
 
 class AirlabsError(Exception):
     pass
 
 
 def _api_key() -> str:
-    key = os.environ.get("AIRLABS_API_KEY", "")
+    key = AIRLABS_API_KEY
     if not key:
         raise RuntimeError("AIRLABS_API_KEY is not set")
     return key

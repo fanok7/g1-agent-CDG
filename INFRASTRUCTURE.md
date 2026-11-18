@@ -119,7 +119,7 @@ python3.8 /home/unitree/g1_agent_interim/main.py [--mode cdg|iinterim|daneel] \
 
 | Flag | Valeurs | Défaut | Effet |
 |---|---|---|---|
-| `--mode` | `cdg`, `iinterim`, `daneel` | `_DEFAULT_MODE` de `config.py` (`cdg` aujourd'hui) | Personnage actif → `SYSTEM_PROMPT`, tools importés, modèle Realtime |
+| `--mode` | `cdg`, `iinterim`, `daneel` | `DEFAULT_MODE` de `config.py` (`iinterim` aujourd'hui) | Personnage actif → `SYSTEM_PROMPT`, tools importés, modèle Realtime |
 | `--translate` / `--no-translate` | flag | auto (`ON` seulement si `--mode daneel`) | Force/désactive la traduction interprète fr⇄zh, indépendamment du personnage |
 | `--engine` | `openai`, `local` | `openai` | Moteur conversationnel — cloud Realtime (§2.1) ou pipeline embarqué (§2.2) |
 
@@ -130,7 +130,7 @@ python3.8 /home/unitree/g1_agent_interim/main.py [--mode cdg|iinterim|daneel] \
 
 ```bash
 # Mode en service aujourd'hui (Charly, CDG) — inchangé
-cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py --mode cdg
+cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py   # iinterim par défaut
 
 # Agence I-Interim
 python3.8 /home/unitree/g1_agent_interim/main.py --mode iinterim
@@ -144,7 +144,7 @@ python3.8 /home/unitree/g1_agent_interim/main.py --mode daneel --no-translate
 # Forcer la traduction sur un autre mode (rare, diagnostic)
 python3.8 /home/unitree/g1_agent_interim/main.py --mode cdg --translate
 
-# Sans --mode : retombe sur _DEFAULT_MODE (config.py)
+# Sans --mode : retombe sur DEFAULT_MODE (config.py)
 python3.8 /home/unitree/g1_agent_interim/main.py
 
 # NOUVEAU — pipeline conversationnel 100% local (squelette, § 2.2)
