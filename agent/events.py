@@ -113,6 +113,7 @@ _last_presence_read = 0.0
 # parler (constaté le 2026-11-17). On considère la personne présente tant qu'un
 # visage a été vu dans les config.MIC_PRESENCE_HOLD_S dernières secondes.
 _last_face_seen = 0.0
+_last_real_speech = 0.0
 
 
 def _someone_present() -> bool:
@@ -122,7 +123,12 @@ def _someone_present() -> bool:
         _last_presence_read = now
         if _read_presence():
             _last_face_seen = now
-    return now - _last_face_seen < _config.MIC_PRESENCE_HOLD_S
+    # En pleine conversation (phrase réelle il y a moins de 20 s), le visage
+    # peut sortir du cadre ou être vu trop petit : on maintient alors 45 s.
+    # Il faut qu'un visage ait ouvert le micro au départ : le bruit seul ne
+    # peut pas le garder ouvert indéfiniment (une phrase fantôme est ignorée).
+    hold = 45.0 if now - _last_real_speech < 20.0 else _config.MIC_PRESENCE_HOLD_S
+    return now - _last_face_seen < hold
 
 
 # ── Briques communes aux boucles d'injection (rps, texte, chute, feu, QR,
@@ -633,6 +639,7 @@ async def receive_events_loop(ws):
                 # la boucle normalement.
                 _set_responding(True)
                 globals()['_last_voice_activity'] = time.time()
+                globals()['_last_real_speech'] = time.time()   # phrase réelle (hors fantôme) → maintien du micro
                 globals()['_last_user_text'] = transcript   # motif de l'écran d'assistance
                 # Départ du chrono latence : la question est enregistrée à la FIN
                 # de la réponse du robot (pour mesurer latency_ms + is_fallback).
