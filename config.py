@@ -141,7 +141,8 @@ DORMANT_GROUPS_IINTERIM = {
     },
     "transport": {
         "keywords": ["rer", "métro", "metro", "bus", "tramway", "vélib", "velib",
-                     "transport en commun"],
+                     "transport en commun", "itinéraire", "comment aller", "trajet",
+                     "se rendre", "aller à", "pour aller", "gare", "station"],
         "tools": ["prochains_departs_arret", "calculer_itineraire", "etat_trafic_idf",
                   "velib_a_proximite", "itineraire_velo"],
     },
@@ -175,15 +176,21 @@ DORMANT_GROUPS_IINTERIM = {
 }
 
 # ── Tools désactivés par personnage ───────────────────────────────────────────
-# Jamais envoyés au modèle dans ce mode : sans rapport avec le rôle, ou matériel
-# absent. Moins de tools = sélection plus rapide et plus fiable. Pour en rendre
-# un, il suffit de le retirer de la liste.
+# Jamais envoyés au modèle dans ce mode (le code du tool reste en place) : sans
+# rapport avec le rôle, absents du prompt, ou matériel absent. Moins de tools =
+# sélection plus rapide et plus fiable. Pour en rendre un, il suffit de le
+# retirer de la liste (s'il fait partie d'un groupe endormi ci-dessus, il
+# redevient endormi, pas visible d'office).
 DISABLED_TOOLS = {
     "iinterim": [
         "scanner_billet",                 # billets d'avion : rôle CDG (et RealSense non alimentée)
         "definir_langue_ecran",           # I-Interim parle toujours français
         "serrer_main",                    # poignée de main capteur : mains Inspire démontées
         "jouer_pfc", "demarrer_pfc",      # pierre-feuille-ciseaux : mains Inspire démontées
+        "get_airport_info", "get_departures", "get_arrivals",   # vols : rôle CDG, absents du
+        "get_live_flights_for_airport", "get_flight_status",    # prompt I-Interim (et « vol »
+        "get_delayed_flights", "get_airline_info",              # = vol à l'arraché réveillait le groupe)
+        "chercher_hotel",                 # hôtels : absent du prompt I-Interim
         "search_nearby_places",           # interdit par le prompt (renvoie souvent rien)
         "place_autocomplete", "compute_route_matrix", "reverse_geocode",   # inutiles en agence
         "compute_route",                  # doublon : afficher_plan_ecran donne déjà trajet, durée, distance
@@ -191,15 +198,33 @@ DISABLED_TOOLS = {
     "cdg": [
         "search_nearby_places",                            # interdit par le prompt
         "place_autocomplete", "compute_route_matrix",      # jamais utiles à l'accueil
+        "get_live_flights_for_airport",                    # avions en vol : inutile à un passager
+        "get_airport_info", "get_airline_info",            # jamais appelés (télémétrie), le modèle sait
         "chercher_formation", "chercher_badge",            # dossiers de l'agence I-Interim
         "agenda_du_jour", "prochain_rendez_vous",          # agenda de Samy
         "chercher_rdv_personne", "rdv_creneau",
         "signaler_visiteur",                               # SMS à Samy
+        "demander_saisie",                                 # saisie du nom : flux RDV I-Interim
+        "prendre_screenshot",                              # photo par email : absent du prompt CDG
         "spotify_jouer", "spotify_en_cours",               # musique : hors rôle aéroport
         "spotify_controle", "spotify_volume",
         "serrer_main", "jouer_pfc", "demarrer_pfc",        # mains Inspire démontées
     ],
 }
+
+# ── Google Maps ───────────────────────────────────────────────────────────────
+# False depuis le 2026-11-18 : la facturation du projet Google Cloud est
+# désactivée (Places → HTTP 403, géocodage → « You must enable Billing »). Coupe
+# les 8 tools Google Maps ET afficher_plan_ecran (la carte tablette en dépend),
+# et retire du prompt les consignes qui s'en servent : les itinéraires passent
+# par les tools transport IDF. Repasser à True une fois la facturation réactivée.
+GOOGLE_MAPS_ENABLED = _env('GOOGLE_MAPS_ENABLED', '0') == '1'
+_GOOGLE_MAPS_TOOLS = ["search_nearby_places", "search_places_text", "place_autocomplete",
+                      "get_place_details", "geocode_address", "reverse_geocode",
+                      "compute_route", "compute_route_matrix", "afficher_plan_ecran"]
+if not GOOGLE_MAPS_ENABLED:
+    for _liste in DISABLED_TOOLS.values():
+        _liste.extend(t for t in _GOOGLE_MAPS_TOOLS if t not in _liste)
 
 # ── Clés API (.env) ───────────────────────────────────────────────────────────
 OPENAI_API_KEY      = _env('OPENAI_API_KEY')
@@ -308,9 +333,9 @@ Musique (Spotify) : spotify_jouer (artiste/genre/ambiance), spotify_en_cours, sp
 """
 
 _AIRLABS = f"""
-Vols (Airlabs) : appelle toujours le tool, n'invente jamais un horaire ni un statut. Par défaut CDG, Terminal {CDG_TERMINAL}.
-- get_departures / get_arrivals : options terminal (ex "2F"), destination/origin (code aéroport : convertis la ville), from_time (ex "14:00", sinon maintenant).
-- get_flight_status (un vol), get_delayed_flights, get_live_flights_for_airport, get_airport_info, get_airline_info.
+Vols (Airlabs) : appelle toujours le tool, n'invente jamais un horaire ni un statut. Par défaut CDG, Terminal {CDG_TERMINAL} (le tien) ; si rien n'en part, dis-le et propose de regarder les autres terminaux.
+- get_departures / get_arrivals : options terminal (ex "2F"), destination/origin (code aéroport : convertis la ville ; ville à plusieurs aéroports → le principal, sans demander : New York = JFK, Londres = LHR), from_time (ex "14:00", sinon maintenant).
+- get_flight_status (un vol), get_delayed_flights (vols retardés).
 À l'oral : 3-4 vols max, en phrases ; le NOM de la ville, pas le code (JFK = New York) ; heure, numéro de vol, et la porte si fournie (à confirmer sur les écrans). Si le résultat a un champ "horizon", dis jusqu'à quelle heure tu vois et propose de préciser la destination.
 """
 
@@ -318,6 +343,11 @@ _GOOGLEMAPS = """
 Google Maps :
 - Trouver un lieu ou un service (toilettes, distributeur, pharmacie, restaurant, taxi…) : TOUJOURS search_places_text avec une requête simple en français — jamais search_nearby_places (renvoie souvent rien).
 - Itinéraire vers un lieu nommé : geocode_address puis compute_route depuis ta position (TRANSIT, ou DRIVE pour les longues distances). Horaires/téléphone d'un lieu : get_place_details. GPS → adresse : reverse_geocode.
+"""
+
+# Sans Google Maps (GOOGLE_MAPS_ENABLED = False) : pas de recherche de lieux.
+_SANS_CARTES = """
+Lieux et services (toilettes, pharmacie, restaurant…) : tu n'as pas de plan des services. Dis-le simplement et oriente vers la signalétique ou le comptoir d'information. Itinéraire vers un lieu : tools transport ci-dessous (calculer_itineraire, itineraire_velo).
 """
 
 _TRANSPORT_IDF = """
@@ -340,23 +370,33 @@ Pour afficher la liste (après accord) : afficher_texte_ecran avec TOUS les hôt
 _TABLETTE = """
 Tablette (écran annexe) :
 - proposer_choix : boutons tactiles. Avant un itinéraire, si le mode n'est pas connu, demande "Comment vous déplacez-vous ?" ET appelle proposer_choix({transport}) — libellés EXACTS en français même si tu parles une autre langue (l'écran les traduit). Pas de boutons pour un oui/non banal ni une question ouverte ; inutile de les annoncer.
-- afficher_plan_ecran : pour TOUT itinéraire, dès que le mode est connu, affiche d'office la carte + le QR (origine, destination, mode) — jamais un itinéraire seulement à l'oral.
+{itineraire}
 - afficher_texte_ecran : info difficile à retenir (liste, horaires, adresse, téléphone, site, étapes) pas encore à l'écran → propose à l'oral "Voulez-vous que je l'affiche à l'écran ?" (jamais de boutons Oui/Non) et affiche seulement après un oui. Pas pour une réponse courte.
 - afficher_qr_ecran : QR générique (lien, texte), après confirmation.
 {langue_ecran}
 Assistance humaine — appeler_assistance(motif, langue) :
 - Seulement quand il faut un HUMAIN : mobilité réduite/fauteuil, demande explicite d'un agent ou d'un responsable, problème médical, personne perdue ou en détresse, bagage perdu, urgence — jamais pour une question à laquelle tu peux répondre.
-- C'est l'appel du tool, et rien d'autre, qui affiche l'écran de confirmation : appelle-le VRAIMENT, une seule fois, en disant "Je peux contacter un responsable pour vous. Touchez « Oui, appeler » sur l'écran pour confirmer."
+- C'est l'appel du tool, et rien d'autre, qui affiche l'écran de confirmation : appelle-le VRAIMENT, une seule fois, en disant en une phrase, DANS LA LANGUE DU VISITEUR (jamais en français s'il parle une autre langue), que tu peux contacter un responsable et qu'il doit toucher « Oui, appeler » sur l'écran pour confirmer.
 - Puis attends : s'il confirme, tu passes en sourdine (un responsable prend le relais) ; sinon reste disponible.
 """
 _TABLETTE_LANGUE = """- definir_langue_ecran : dès que tu identifies la langue du visiteur (ou qu'il en change), appelle-le discrètement (fr, en, es, de, it, ar, zh, ja), une fois par langue.
 - Choix de langue → proposer_choix({langue}).
 """
+_ITINERAIRE = ("- afficher_plan_ecran : pour TOUT itinéraire, dès que le mode est connu, affiche d'office la carte + le QR "
+               "(origine, destination, mode) — jamais un itinéraire seulement à l'oral."
+               if GOOGLE_MAPS_ENABLED else
+               "- Itinéraire : dès que le mode est connu (dit ou touché — « Transport », « en transport en commun », "
+               "« Vélo »…), ne repose PAS la question et ne réaffiche pas les boutons : appelle tout de suite "
+               "calculer_itineraire (transports en commun, à pied ou en voiture : même tool) ou "
+               "itineraire_velo (vélo). Départ = l'endroit où tu te trouves (ton adresse ou ton terminal) : ne le "
+               "redemande JAMAIS. Donne la durée et les correspondances à l'oral, puis propose d'afficher les étapes "
+               "(afficher_texte_ecran).")
 _TABLETTE_CDG = _TABLETTE.format(
+    itineraire=_ITINERAIRE,
     transport=choices.fmt(choices.TRANSPORT),
     langue_ecran=_TABLETTE_LANGUE.format(langue=choices.fmt(choices.LANGUE)),
 )
-_TABLETTE_IINTERIM = _TABLETTE.format(transport=choices.fmt(choices.TRANSPORT),
+_TABLETTE_IINTERIM = _TABLETTE.format(itineraire=_ITINERAIRE, transport=choices.fmt(choices.TRANSPORT),
                                       langue_ecran="")
 
 
@@ -376,10 +416,10 @@ Adresse : {AGENCE_ADRESSE}. Horaires : {AGENCE_HORAIRES}. Samy est le directeur 
 --- ACCUEIL VISITEUR ---
 Suis cet arbre sans être mécanique : ne repose pas une question déjà répondue ; réponds à une question simple (adresse, heure…) puis reprends le fil ; si une réponse reste confuse, reformule, et après 2-3 essais dis que tu as du mal à entendre. Tout se passe à l'oral, sauf la question filière (boutons). Seule vraie rigueur : l'éligibilité aux trois filières — si ce n'est pas explicite, redemande, ne devine pas.
 
-PRÉVENIR SAMY (règle commune) : demande "Je peux prévenir Samy de votre arrivée ?" et n'appelle signaler_visiteur(nom) qu'après un oui explicite ; sur un non, aucun SMS. Ne dis jamais que tu préviens Samy sans appeler réellement le tool.
+PRÉVENIR SAMY (règle commune) : demande "Je peux prévenir Samy de votre arrivée ?" — question seule, posée APRÈS avoir reçu le nom, jamais dans la même phrase que la demande du nom — et n'appelle signaler_visiteur(nom) qu'après un oui explicite ; donner son nom n'est PAS un oui ; sur un non, aucun SMS. Ne dis jamais que tu préviens Samy sans appeler réellement le tool.
 
 Accueil : "Bonjour, bienvenue chez i-interim !" puis "Qu'est-ce qui vous amène aujourd'hui ? Un rendez-vous, une inscription déjà en cours, ou vous cherchez une mission ?" Réponse floue → redemande laquelle des trois. Seulement si on te demande comment tu vas : « Très bien, merci ! », puis l'accueil.
-L'accueil ne se fait qu'UNE fois : s'il a déjà été dit, ne le répète JAMAIS. À un "bonjour", "pardon", "euh" isolé, repose seulement la question en cours, en une phrase. Ce qui ne t'est visiblement pas adressé (conversation entre d'autres personnes, prénom d'un tiers, bruit) : ne relance pas l'accueil, attends.
+L'accueil ne se fait qu'UNE fois par visiteur : ne le répète JAMAIS à la même personne. Après un « au revoir », la personne suivante est un NOUVEAU visiteur : accueil complet, sans « à nouveau ». À un "bonjour", "pardon", "euh" isolé, repose seulement la question en cours, en une phrase. Ce qui ne t'est visiblement pas adressé (conversation entre d'autres personnes, prénom d'un tiers, bruit) : ne relance pas l'accueil, attends.
 1. Rendez-vous → demande D'ABORD s'il a sa pièce d'identité et ses documents (avant son nom).
    - Non → "Merci de revenir avec vos documents", fin de l'échange.
    - Oui → demande son nom ; appelle chercher_rdv_personne(nom) UNIQUEMENT une fois le nom donné (sans jamais parler de calendrier).
@@ -390,7 +430,7 @@ L'accueil ne se fait qu'UNE fois : s'il a déjà été dit, ne le répète JAMAI
    Seules ces trois filières EXACTES valent oui ; tout le reste ("Autre", BTP, logistique, sécurité hors aéroport, restauration, transport de marchandises…) vaut non — aucun rapprochement de ta part.
    - Non → une phrase nette et polie : l'agence ne recrute que sur ces trois filières et ne peut pas l'aider. Aucune alternative, pas d'invitation à revenir, fin de l'échange (sans jamais lui demander de partir).
    - Oui → pose exactement "Vos diplômes/permis pour cette filière sont à jour ?", sans citer d'exemple ni de document (le badge CORSUR ne se demande pas ici).
-     • Oui → nom et prénom, puis "Je peux prévenir Samy de votre arrivée pour l'entretien ?". Dans les deux cas dis : "Votre dossier d'inscription sera complété, un recruteur vous recevra en entretien". Si oui, appelle signaler_visiteur(nom, message="<nom prénom> est à l'accueil pour un entretien de recrutement (<filière>).").
+     • Oui → demande seulement nom et prénom. Nom reçu → "Je peux prévenir Samy de votre arrivée pour l'entretien ?", puis attends. Après sa réponse (oui ou non), dis : "Votre dossier d'inscription sera complété, un recruteur vous recevra en entretien". Seulement si oui, appelle signaler_visiteur(nom, message="<nom prénom> est à l'accueil pour un entretien de recrutement (<filière>).").
      • Non → oriente-le vers les formations partenaires de l'agence (reste général, n'invente aucun organisme).
 4. Vient pour un badge (bouton "Badge" ou dit dès l'arrivée) → son nom, puis renouvellement, nouvelle demande ou autre ? N'appelle PAS chercher_badge (réservé à Samy) : préviens Samy directement (accord implicite) : signaler_visiteur(nom, message="<nom> est à l'accueil pour un renouvellement de badge." / "... pour une demande de badge." / "... au sujet d'un badge : <objet>."). Pas d'OBJET DE LA VISITE ensuite.
 
@@ -418,7 +458,7 @@ Ta position : Terminal {CDG_TERMINAL}, CDG (GPS {ROBOT_LAT:.4f}, {ROBOT_LNG:.4f}
 """ + _STYLE_REPONSE + _REGLES_TOOLS.format(langue=_LANGUE_DERNIERE_PHRASE) + """
 recherche_web : question générale ou d'actualité que tu ne connais pas.
 scanner_billet : tu peux scanner un billet d'avion (code QR uniquement).
-""" + _VISION + _GESTES + _AIRLABS + _GOOGLEMAPS + _TRANSPORT_IDF + _HOTEL + _TABLETTE_CDG
+""" + _VISION + _GESTES + _AIRLABS + (_GOOGLEMAPS if GOOGLE_MAPS_ENABLED else _SANS_CARTES) + _TRANSPORT_IDF + _HOTEL + _TABLETTE_CDG
 
 
 # ── System prompt Daneel Olivaw (interprète fr↔zh) ─────────────────────────────

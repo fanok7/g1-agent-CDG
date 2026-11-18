@@ -100,10 +100,10 @@ def _read_presence() -> bool:
 
 # send_audio_loop appelle _someone_present() à chaque chunk micro (20 ms, soit
 # ~50 fois/s) : sans cache, face_id_state.json (embeddings 512-d inclus) était
-# relu et décodé à chaque fois sur la boucle asyncio. 0,5 s de cache est
-# invisible face à la fenêtre de conversation (_MIC_PRESENCE_GRACE_S = 12 s).
+# relu et décodé à chaque fois sur la boucle asyncio : on le lit au plus toutes
+# les 0,5 s (invisible face aux MIC_PRESENCE_HOLD_S de maintien).
 _PRESENCE_CACHE_S = 0.5
-_presence_cache = (0.0, True)   # (horodatage de la dernière lecture, résultat)
+_last_presence_read = 0.0
 
 
 # Mémoire de présence : la détection de visage décroche d'une image à l'autre
@@ -115,14 +115,13 @@ _last_face_seen = 0.0
 
 
 def _someone_present() -> bool:
-    global _presence_cache, _last_face_seen
+    global _last_presence_read, _last_face_seen
     now = time.time()
-    if now - _presence_cache[0] >= _PRESENCE_CACHE_S:
-        present = _read_presence()
-        if present:
+    if now - _last_presence_read >= _PRESENCE_CACHE_S:
+        _last_presence_read = now
+        if _read_presence():
             _last_face_seen = now
-        _presence_cache = (now, present)
-    return _presence_cache[1] or now - _last_face_seen < _config.MIC_PRESENCE_HOLD_S
+    return now - _last_face_seen < _config.MIC_PRESENCE_HOLD_S
 
 
 # ── Briques communes aux boucles d'injection (rps, texte, chute, feu, QR,
@@ -220,6 +219,17 @@ async def _interpreter_response(ws, text):
                 f"Traduis son message en {nom_tgt} UNIQUEMENT : la traduction seule, "
                 f"fidèle et complète, sans commentaire, sans question, et JAMAIS en {nom_src}."},
         }))
+    elif lang and lang not in ('fr', 'zh'):
+        # Autre langue (anglais…) : le modèle traduisait quand même en chinois
+        # (essai du 2026-11-18) malgré le prompt — on lui dit explicitement de
+        # répondre normalement dans cette langue.
+        nom = _LANG_NAMES.get(lang, lang)
+        await ws.send(json.dumps({
+            'type': 'response.create',
+            'response': {'instructions':
+                f"L'interlocuteur parle {nom} (ni français ni chinois) : NE TRADUIS PAS. "
+                f"Réponds-lui normalement, courtoisement, en {nom}."},
+        }))
     else:
         await ws.send(json.dumps({'type': 'response.create'}))
 
@@ -316,6 +326,11 @@ async def send_audio_loop(ws):
     # pour rester modifiable depuis la closure du callback (thread audio).
     _gate = {'open': False, 'last_above': 0.0}
     _HANGOVER_S = 0.5  # garde le micro ouvert 500ms après le dernier son fort
+    # Après la fin de la parole, on envoie encore ce délai de SILENCE NUMÉRIQUE
+    # (zéros) : le VAD serveur a besoin d'entendre le silence qui suit une phrase
+    # pour la clore. Sans lui (essai voix du 2026-11-18), aucune phrase n'était
+    # transcrite tant qu'un bruit fort ne rouvrait pas le micro — jusqu'à 236 s.
+    _TRAILING_SILENCE_S = 3.0
 
     # Dernier passage du callback micro : il tourne 50 fois/s tant que le micro
     # répond (même en silence) — s'il s'arrête alors que le flux est censé être
@@ -345,7 +360,9 @@ async def send_audio_loop(ws):
             elif now - _gate['last_above'] > _HANGOVER_S:
                 _gate['open'] = False
             if not _gate['open']:
-                return
+                if now - _gate['last_above'] > _TRAILING_SILENCE_S:
+                    return
+                samples = np.zeros_like(samples)   # silence propre : clôt la phrase côté serveur
         # Tap non intrusif pour la vérification du locuteur (agent/speaker_verify.py)
         # — copie du même audio envoyé à OpenAI juste en dessous, jamais modifié ici.
         # Protégé par try/except : une erreur dans ce module ne doit jamais remonter

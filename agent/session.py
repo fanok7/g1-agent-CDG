@@ -38,14 +38,19 @@ def build_instructions() -> str:
     _now   = __import__("datetime").datetime.now(_paris)
     _demain = _now + timedelta(days=1)
     _apres  = _now + timedelta(days=2)
+    # Consignes de tools seulement si le modèle a ces tools (pas en interprète,
+    # pas l'agenda de Samy en CDG) : sinon on lui parle d'outils qu'il n'a pas.
+    consignes = ""
+    if not TRANSLATE_MODE:
+        consignes += "Pour l'heure exacte EN COURS DE CONVERSATION, appelle le tool date_heure_actuelle.\n"
+        if "agenda_du_jour" not in _DISABLED:
+            consignes += "Pour l'agenda d'un jour précis, passe le paramètre date au format YYYY-MM-DD à agenda_du_jour.\n"
     return (
         f"CONTEXTE TEMPOREL (heure de Paris au démarrage) :\n"
         f"  Aujourd'hui  : {date_heure_fr()}  — date ISO : {_now.strftime('%Y-%m-%d')}\n"
         f"  Demain       : {_demain.strftime('%A %d/%m/%Y').lower()} — date ISO : {_demain.strftime('%Y-%m-%d')}\n"
         f"  Après-demain : {_apres.strftime('%A %d/%m/%Y').lower()} — date ISO : {_apres.strftime('%Y-%m-%d')}\n"
-        f"Pour l'heure exacte EN COURS DE CONVERSATION, appelle le tool date_heure_actuelle.\n"
-        f"Pour l'agenda d'un jour précis, passe le paramètre date au format YYYY-MM-DD à agenda_du_jour.\n\n"
-        + SYSTEM_PROMPT
+        + consignes + "\n" + SYSTEM_PROMPT
     )
 
 

@@ -240,9 +240,9 @@ def appeler_assistance(motif, langue="fr"):
     l'écoute (pas de sourdine) tant que rien n'est confirmé."""
     push_assist_confirm({"motif": motif, "langue": langue})
     print("[ASSIST] Demande vocale — écran de confirmation affiché (motif={!r}).".format(motif))
-    return ("Écran de confirmation affiché. Dis au visiteur de toucher "
-            "« Oui, appeler » sur l'écran pour que tu contactes un responsable. "
-            "N'appelle pas ce tool à nouveau ; attends sa confirmation.")
+    return ("Écran de confirmation affiché. Dis au visiteur, DANS SA LANGUE ({}), de "
+            "toucher « Oui, appeler » sur l'écran pour que tu contactes un responsable. "
+            "N'appelle pas ce tool à nouveau ; attends sa confirmation.".format(langue or "fr"))
 
 
 def _handler(**kwargs):
