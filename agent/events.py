@@ -93,9 +93,9 @@ def _read_presence() -> bool:
         with open(_FACE_STATE_FILE) as f:
             state = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return True
+        return False   # pas d'info visage → micro fermé (le clavier reste utilisable)
     if time.time() - state.get('ts', 0) > _FACE_STALE_SECS:
-        return True
+        return False
     return bool(state.get('faces'))
 
 
@@ -445,9 +445,14 @@ async def send_audio_loop(ws):
         return None
 
     stream = await _ouvrir(4)
+    _stream_open = False
     if stream is not None:
-        print('[MICRO] Flux ouvert.')
-    _stream_open = stream is not None
+        # Fermé au démarrage : il ne s'ouvre qu'à l'arrivée d'un visage proche.
+        try:
+            stream.stop()
+        except Exception:
+            pass
+        print('[MICRO] Prêt — fermé jusqu\'à ce qu\'un visage proche soit détecté.')
     _retry_at = 0.0
     try:
         while True:
@@ -1264,6 +1269,16 @@ async def face_greeting_loop(ws):
             # retient les visages présents pour ne pas les saluer plus tard.
             for face in state.get('faces', []):
                 if face.get('name', 'Inconnu') != 'Inconnu':
+                    if face['name'] not in _greeted_known:
+                        # Pas de bonjour en pleine conversation, mais le modèle
+                        # doit connaître le prénom de la personne reconnue.
+                        await _inject_user_message(ws, (
+                            f"[SYSTÈME — note interne, n'y réponds pas] La personne qui te parle "
+                            f"est reconnue : {face['name']}. Appelle-la par son prénom ; si tu as "
+                            f"besoin de son nom, demande « Vous êtes bien {face['name']} ? » puis "
+                            f"son nom de famille."), respond=False)
+                        print(f"[FACE] {face['name']} reconnu en conversation → prénom transmis")
+                        _recent_user_texts.append(face['name'])   # nom fiable pour signaler_visiteur
                     _greeted_known.setdefault(face['name'], now)
                 elif face.get('embedding'):
                     _greeted_unknowns.append((np.array(face['embedding'], dtype=np.float32), now))
@@ -1281,6 +1296,7 @@ async def face_greeting_loop(ws):
                 led.visage_reconnu()                           # 💜 Violet
                 threading.Timer(4.0, led.clear_vision).start()
                 print(f'[FACE] Personne reconnue : {name} → salutation')
+                _recent_user_texts.append(name)   # nom fiable pour signaler_visiteur
                 _greet_now()
                 if _config.ROBOT_MODE == "iinterim":
                     _known_instr = (
