@@ -84,7 +84,7 @@ async def connect():
                     # mètres) au lieu de l'ancien Cubilux plus directionnel :
                     # far_field filtre le bruit ambiant AVANT le VAD et la
                     # transcription (vs near_field pour un micro-casque proche).
-                    'noise_reduction': {'type': 'far_field'},
+                    'noise_reduction': None,   # far_field EFFAÇAIT la voix à distance (test du 2026-11-18 : 13 s de parole jamais détectées) — le seuil RMS côté robot filtre déjà le bruit
                     'transcription': {
                         'model': 'gpt-transcribe',   # meilleur sur nos enregistrements du 2026-11-18 (voix lointaine complète, rien inventé sur le silence)
                         # Pas de 'language' forcé pour CDG/Daneel : auto-détection →
