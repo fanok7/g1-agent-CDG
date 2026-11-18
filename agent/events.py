@@ -625,8 +625,9 @@ async def receive_events_loop(ws):
                 # « D'accord. », « OK. » jamais dits) : on annule la réponse
                 # lancée automatiquement et on retire l'énoncé de la conversation.
                 print(f'[MICRO] Ignoré (transcription fantôme) : {transcript!r}')
-                globals()['_drop_resp'] = True
-                await ws.send(json.dumps({'type': 'response.cancel'}))
+                if TRANSLATE_MODE:   # ailleurs aucune réponse n'est lancée avant la transcription
+                    globals()['_drop_resp'] = True
+                    await ws.send(json.dumps({'type': 'response.cancel'}))
                 if e.get('item_id'):
                     await ws.send(json.dumps({'type': 'conversation.item.delete',
                                               'item_id': e['item_id']}))
@@ -655,18 +656,9 @@ async def receive_events_loop(ws):
                 globals()['_q_start'] = time.time()
                 globals()['_fallback_turn'] = False
                 globals()['_turn_tool_calls'] = []   # nouveau tour → reset (dataset)
-                if await _maybe_wake_dormant_tools(ws, transcript):
-                    # Les outils réveillés n'existaient pas quand la réponse à cette
-                    # phrase a démarré (le serveur la lance dès la fin de la parole,
-                    # avant la transcription) : sans relance, la 1re demande de
-                    # musique/vols/hôtel… échouait toujours. On annule la réponse en
-                    # cours et on la relance — même mécanisme que le garde-fou de langue.
-                    if _resp_active:
-                        await ws.send(json.dumps({'type': 'response.cancel'}))
-                    responding = False
-                    audio_buf.clear()
-                    text_buf = ''
-                    await ws.send(json.dumps({'type': 'response.create'}))
+                # Réponse lancée plus bas, APRÈS ce réveil : les tools réveillés
+                # sont déjà là (plus besoin d'annuler/relancer).
+                await _maybe_wake_dormant_tools(ws, transcript)
             if transcript:
                 globals()['_body_state_turn'] = not TRANSLATE_MODE and _asks_body_state(transcript)
             if transcript and not TRANSLATE_MODE and _asks_body_state(transcript):
@@ -719,6 +711,15 @@ async def receive_events_loop(ws):
             # d'entrée. L'interface tablette reste en français (équipe locale).
             if TRANSLATE_MODE and transcript:
                 await _interpreter_response(ws, transcript)
+            elif transcript and not _resp_active:
+                # Le modèle répond au TEXTE transcrit (gpt-transcribe), pas à sa
+                # propre écoute de l'audio : essai du 2026-11-18, la transcription
+                # avait « m'inscrire à l'agence » et le modèle, qui écoutait l'audio,
+                # répondait « masque » et restait bloqué dessus. create_response est
+                # donc à False (agent/session.py) et la réponse part d'ici.
+                await _inject_user_message(ws, (
+                    f"[Transcription fiable de ce que le visiteur vient de dire : « {transcript} » — "
+                    f"réponds à CE texte ; l'audio a pu être mal entendu.]"))
 
         elif t == 'response.output_audio.delta':
             audio_buf.extend(base64.b64decode(e['delta']))

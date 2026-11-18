@@ -115,7 +115,9 @@ async def connect():
                         # events.py injecte l'instruction de traduction puis envoie
                         # response.create lui-même. Sinon la réponse part avant
                         # l'instruction et le modèle répond dans la mauvaise langue.
-                        'create_response': not TRANSLATE_MODE,
+                        # False partout depuis le 2026-11-18 : events.py lance la
+                        # réponse sur la TRANSCRIPTION (texte fiable), pas sur l'audio.
+                        'create_response': False,
                         # 'high' : testé et abandonné le 2026-09-24 (coupe trop tôt, dégrade la
                         # transcription), re-testé et à nouveau problématique le 2026-09-30 sur
                         # ce point précis — remis quand même à la demande explicite du
