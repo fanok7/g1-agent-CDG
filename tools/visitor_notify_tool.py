@@ -10,6 +10,7 @@ la réponse au visiteur.
 """
 
 import json
+import re
 import threading
 import time
 from datetime import datetime
@@ -61,11 +62,26 @@ def _visage_reconnu() -> str:
     return connus[0] if len(connus) == 1 else ""
 
 
+_GABARIT = re.compile(r"[<>\[\]{}]|\bpr[ée]nom\b", re.I)
+
+
+def _ressemble_a_un_gabarit(texte: str) -> bool:
+    """Vrai pour « [Prénom Nom] », « <nom> »… (copie du gabarit du prompt)."""
+    return bool(texte) and bool(_GABARIT.search(texte))
+
+
 def _handler(nom: str = "", message: str = "", **_kwargs) -> str:
     if not nom or not nom.strip():
         nom = _visage_reconnu()
     if not nom or not nom.strip():
         return "Nom du visiteur inconnu : demande-le-lui avant de prévenir Samy."
+    # Garde-fou (essais du 2026-11-18) : le modèle a recopié le gabarit du prompt
+    # et appelé ce tool avec nom="[Prénom Nom]" avant même de demander le nom —
+    # Samy aurait reçu « <Prénom Nom> est à l'accueil… ». On refuse tout nom ou
+    # message qui ressemble à un gabarit.
+    if _ressemble_a_un_gabarit(nom) or _ressemble_a_un_gabarit(message):
+        return ("SMS NON envoyé : ce n'est pas le vrai nom du visiteur. Demande-lui "
+                "son nom et prénom, puis demande « Je peux prévenir Samy ? » avant de rappeler ce tool.")
 
     if not (_SMS_GATEWAY_URL and _SMS_GATEWAY_USER and _SMS_GATEWAY_PASS and _SMS_SAMY_PHONE):
         return "Notification SMS non configurée (variables SMS_* absentes du .env)."

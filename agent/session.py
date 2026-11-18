@@ -130,7 +130,7 @@ async def connect():
     }))
     print(f'[AGENT] Session configurée — {len(tools)} tool(s) actif(s)'
           + (f', {len(dormant - _DISABLED)} endormi(s)' if dormant else '')
-          + (f', {len(_DISABLED)} désactivé(s)' if _DISABLED else ''))
+          + (f', {len(_DISABLED & {x["name"] for x in schemas})} désactivé(s)' if _DISABLED else ''))
     return ws
 
 
@@ -158,7 +158,11 @@ async def wake_tool_group(ws, group_name: str):
     newly_active = (deja_actifs | nouveaux) - _DISABLED
     tools = [all_schemas[name] for name in newly_active if name in all_schemas]
 
-    await ws.send(json.dumps({'type': 'session.update', 'session': {'tools': tools}}))
+    # 'type': 'realtime' est OBLIGATOIRE dans tout session.update (API GA) : sans
+    # lui, OpenAI rejetait la mise à jour (« Missing required parameter:
+    # 'session.type' ») et AUCUN groupe ne se réveillait jamais (Spotify, vols…).
+    await ws.send(json.dumps({'type': 'session.update',
+                              'session': {'type': 'realtime', 'tools': tools}}))
     print(f"[AGENT] Groupe de tools réveillé : {group_name} "
           f"(+{len(DORMANT_GROUPS_IINTERIM[group_name]['tools'])} tool(s), "
           f"{len(tools)} actif(s) au total)")

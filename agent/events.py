@@ -17,7 +17,7 @@ import analytics as _analytics   # statistiques anonymes (questions, langues, zo
 
 try:
     from tablet_server.server import (push_chat, push_status, push_choices, push_lang,
-                                       push_lang_user, push_assist_confirm, push_presence)
+                                       push_lang_user, push_assist_confirm)
     _TABLET_AVAILABLE = True
 except Exception:
     _TABLET_AVAILABLE = False
@@ -127,12 +127,19 @@ def _someone_present() -> bool:
 
 # ── Briques communes aux boucles d'injection (rps, texte, chute, feu, QR,
 #    salutation) ──────────────────────────────────────────────────────────────
+# Une réponse est en cours de génération côté OpenAI (entre response.created et
+# response.done) — mis à jour par receive_events_loop. Pendant ce temps, un
+# nouveau response.create est rejeté (« conversation_already_has_active_response »)
+# et le message injecté est perdu : _wait_until_silent attend aussi la fin.
+_resp_active = False
+
+
 async def _wait_until_silent(max_wait_s: float, step: float = 0.5) -> None:
-    """Attend que le robot ait fini sa phrase en cours (flag RESPONDING), au
-    plus max_wait_s. Sans ça, response.create est rejeté par l'API et le
-    message injecté est perdu."""
+    """Attend que le robot ait fini sa phrase en cours (flag RESPONDING) ET que
+    la réponse en préparation soit terminée, au plus max_wait_s. Sans ça,
+    response.create est rejeté par l'API et le message injecté est perdu."""
     for _ in range(round(max_wait_s / step)):
-        if not os.path.exists(_RESPONDING_FLAG):
+        if not os.path.exists(_RESPONDING_FLAG) and not _resp_active:
             return
         await asyncio.sleep(step)
 
@@ -482,7 +489,7 @@ async def receive_events_loop(ws):
     responding     = False
     rps_go_pending = False
     _audio_playing = False   # True pendant que play_audio tourne dans l'executor
-    resp_active    = False   # une réponse est en cours de génération côté OpenAI
+    globals()['_resp_active'] = False   # nouvelle connexion : aucune réponse en cours
     choix_appele   = False   # True si proposer_choix a été appelé pendant ce tour
 
     # État multi-tools : keyed par call_id (corrige la corruption scalaire)
@@ -554,7 +561,7 @@ async def receive_events_loop(ws):
                     # avant la transcription) : sans relance, la 1re demande de
                     # musique/vols/hôtel… échouait toujours. On annule la réponse en
                     # cours et on la relance — même mécanisme que le garde-fou de langue.
-                    if resp_active:
+                    if _resp_active:
                         await ws.send(json.dumps({'type': 'response.cancel'}))
                     responding = False
                     audio_buf.clear()
@@ -786,10 +793,10 @@ async def receive_events_loop(ws):
                 _vprint('[G1] Écoute...')
 
         elif t == 'response.created':
-            resp_active = True
+            globals()['_resp_active'] = True
 
         elif t == 'response.done':
-            resp_active = False
+            globals()['_resp_active'] = False
             globals()['_turn_tgt'] = None   # garde-fou interprète : tour terminé
             # _turn_retried n'est PAS remis à 0 ici : sinon une réponse régénérée
             # encore dans la mauvaise langue redéclenche le garde-fou indéfiniment
@@ -944,6 +951,10 @@ async def text_input_loop(ws):
         await _wait_until_silent(30)
 
         _vprint(f'[TEXTE] {text}')
+        # Texte tapé (terminal/tablette) : mêmes réveils d'outils endormis que la
+        # voix — sinon « mets du Daft Punk » tapé ne trouvait jamais Spotify. Ici
+        # la réponse n'est pas encore créée : pas besoin d'annuler/relancer.
+        await _maybe_wake_dormant_tools(ws, text)
         # Interprète : même déclenchement que pour la voix (traduction fr↔zh).
         await _inject_user_message(ws, text, respond=not TRANSLATE_MODE)
         if TRANSLATE_MODE:
@@ -1097,32 +1108,6 @@ async def qr_alert_loop(ws):
         _suppress_gestures_until = time.time() + 15.0
         await _inject_user_message(ws, texte)
         await asyncio.sleep(3)
-
-
-async def tablet_presence_loop():
-    """Bascule l'écran tablette entre mode vitrine (personne à proximité) et
-    mode interactif (menu + invite à parler), selon face_id_state.json — le
-    même fichier, déjà filtré par distance (MIN_FACE_HEIGHT_PX, face_id.py),
-    que _someone_present() pour le micro. Boucle indépendante de
-    face_greeting_loop : celle-ci a sa propre logique de cooldown/conversation
-    qui n'a rien à voir avec la simple présence physique devant l'écran — la
-    mélanger ferait geler l'indicateur de présence pendant un échange en cours.
-    """
-    if not _TABLET_AVAILABLE:
-        return
-    while True:
-        await asyncio.sleep(1)
-        try:
-            with open(_FACE_STATE_FILE) as f:
-                state = json.load(f)
-            present = (time.time() - state.get('ts', 0) <= _FACE_STALE_SECS
-                       and bool(state.get('faces')))
-        except (FileNotFoundError, json.JSONDecodeError):
-            # Fail-open comme _someone_present() : en cas de doute, mode
-            # interactif plutôt que vitrine (moins gênant pour un visiteur
-            # déjà devant l'écran qu'une vitrine qui l'ignore).
-            present = True
-        push_presence(present)
 
 
 # Mémoire des personnes déjà saluées — au niveau du module pour SURVIVRE aux

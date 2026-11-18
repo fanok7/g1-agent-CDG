@@ -138,7 +138,7 @@ from agent.parler_client import send_emotion
 from agent.session import connect
 from agent.events import (send_audio_loop, receive_events_loop, face_greeting_loop,
                           rps_result_loop, qr_alert_loop, text_input_loop,
-                          tablet_presence_loop, fall_alert_loop, fire_alert_loop,
+                          fall_alert_loop, fire_alert_loop,
                           battery_alert_loop)
 # Réaction verbale pendant la poignée de main capteur-pilotée (tool serrer_main).
 # S'auto-désactive si shake_hand_tool n'est pas chargé (mode daneel).
@@ -437,7 +437,6 @@ async def run():
                     send_audio_loop(ws),
                     receive_events_loop(ws),
                     face_greeting_loop(ws),
-                    tablet_presence_loop(),
                     rps_result_loop(ws),
                     text_input_loop(ws),
                     qr_alert_loop(ws),

@@ -242,47 +242,6 @@
   }
   #idle .idle-menu button:active { transform: scale(.96); }
 
-  /* ── Écran vitrine PLEIN ÉCRAN (#vitrine-fullscreen) : voir ce bloc plus
-     bas, en dehors de #app — recouvre tout (header/carte/footer compris)
-     quand personne n'est détecté à proximité (tablet_presence_loop,
-     agent/events.py). Vraies photos (licence Pixabay, usage commercial
-     libre, voir tablet_server/static/img/vitrine/) + vrais mots du site
-     i-interim.com en légende. ── */
-  #vitrine-fullscreen {
-    position: fixed; inset: 0; z-index: 500; display: none;
-    overflow: hidden; background: #140816;
-  }
-  #vitrine-fullscreen.on { display: block; }
-  #vitrine-fullscreen .vf-bg {
-    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-    opacity: 0; transition: opacity 1.1s ease;
-  }
-  #vitrine-fullscreen .vf-bg.show { opacity: 1; }
-  #vitrine-fullscreen .vf-scrim {
-    position: absolute; inset: 0;
-    background: linear-gradient(180deg, rgba(79,30,86,.18) 0%, rgba(30,11,33,.25) 45%, rgba(18,7,20,.92) 100%);
-  }
-  #vitrine-fullscreen .vf-content {
-    position: absolute; inset: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: flex-end; text-align: center;
-    padding: 0 24px clamp(40px, 8vh, 90px); color: #fff;
-  }
-  #vitrine-fullscreen .vf-logo {
-    position: absolute; top: clamp(18px, 3vh, 32px); left: clamp(18px, 3vw, 36px);
-  }
-  #vitrine-fullscreen .vf-logo img {
-    height: clamp(64px, 10vh, 110px); filter: drop-shadow(0 6px 16px rgba(0,0,0,.4));
-  }
-  #vitrine-fullscreen .vf-caption {
-    font-size: clamp(1.8rem, 5vh, 3.2rem); font-weight: 800; margin: 0 0 16px;
-    text-shadow: 0 4px 18px rgba(0,0,0,.5); transition: opacity .4s ease;
-  }
-  #vitrine-fullscreen .vf-hint {
-    font-size: clamp(1rem, 2.2vh, 1.3rem); font-weight: 600; opacity: .92; margin: 0;
-    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28);
-    padding: 10px 28px; border-radius: 999px; backdrop-filter: blur(4px);
-  }
-
   /* Masqué en iinterim : le robot répond TOUJOURS en français dans ce mode
      (_LANGUE_TOUJOURS_FRANCAIS, config.py) — un sélecteur de langue changerait
      la langue de l'écran sans rien changer à la langue parlée, ce qui induirait
@@ -633,21 +592,6 @@
     </main>
   </div>
 
-  <!-- Écran vitrine PLEIN ÉCRAN : recouvre tout (#app compris, header/carte/
-       footer) quand personne n'est détecté à proximité (tablet_presence_loop,
-       agent/events.py). Deux <img> empilées pour le fondu enchaîné entre
-       slides (voir VITRINE_SLIDES plus bas). Repasse derrière dès qu'un
-       visage est détecté — #app reprend alors l'affichage normal (menu). -->
-  <div id="vitrine-fullscreen">
-    <img class="vf-bg" id="vf-bg-a" src="" alt="">
-    <img class="vf-bg" id="vf-bg-b" src="" alt="">
-    <div class="vf-scrim"></div>
-    <div class="vf-content">
-      <div class="vf-logo"><img src="/static/img/logo_iinterim.svg" alt="i-intérim"></div>
-      <p class="vf-caption" id="vf-caption"></p>
-      <p class="vf-hint">Approchez-vous pour commencer</p>
-    </div>
-  </div>
   <div id="status">déconnecté</div>
   <div id="toast"></div>
 
@@ -850,78 +794,12 @@ function buildIdleMenu() {
   }
 }
 
-// Diaporama vitrine plein écran : vraies photos (licence Pixabay, usage
-// commercial libre — voir tablet_server/static/img/vitrine/), une par
-// filière exacte de SYSTEM_PROMPT_IINTERIM (config.py) — Sûreté
-// aéroportuaire / Conducteur Poids Lourd / Infirmier — précédées d'une
-// accroche de la marque.
-const VITRINE_SLIDES = [
-  { img: '/static/img/vitrine/slogan.jpg',        text: 'I-intérim, la capitale de l\'intérim' },
-  { img: '/static/img/vitrine/aeroportuaire.jpg', text: 'Sûreté aéroportuaire' },
-  { img: '/static/img/vitrine/transport.jpg',     text: 'Conducteur Poids Lourd' },
-  { img: '/static/img/vitrine/medical.jpg',       text: 'Infirmier' },
-];
-const VITRINE_SLIDE_MS = 5000;
-let _vitrineTimer = null;
-let _vitrineIdx = 0;
-let _vitrineShowingA = true;   // alterne entre les deux <img> pour le fondu enchaîné
-function _updateVitrineSlide() {
-  const bgA = document.getElementById('vf-bg-a');
-  const bgB = document.getElementById('vf-bg-b');
-  const captionEl = document.getElementById('vf-caption');
-  if (!bgA || !bgB || !captionEl) return;
-  const slide = VITRINE_SLIDES[_vitrineIdx % VITRINE_SLIDES.length];
-  const incoming = _vitrineShowingA ? bgB : bgA;
-  const outgoing = _vitrineShowingA ? bgA : bgB;
-  incoming.src = slide.img;
-  incoming.alt = slide.text;
-  incoming.classList.add('show');
-  outgoing.classList.remove('show');
-  _vitrineShowingA = !_vitrineShowingA;
-  captionEl.style.opacity = 0;
-  setTimeout(() => { captionEl.textContent = slide.text; captionEl.style.opacity = 1; }, 300);
-  _vitrineIdx++;
-}
-// present=false → écran vitrine plein écran (personne détecté à proximité par
-// la caméra, voir tablet_presence_loop côté agent). present=true → écran
-// interactif normal (#app : menu, "dites-moi ce qui vous amène").
-function setVitrine(present) {
-  const overlay = document.getElementById('vitrine-fullscreen');
-  if (!overlay) return;
-  overlay.classList.toggle('on', !present);
-  if (!present) {
-    if (!_vitrineTimer) {
-      _vitrineIdx = 0;
-      _vitrineShowingA = true;
-      _updateVitrineSlide();
-      _vitrineTimer = setInterval(_updateVitrineSlide, VITRINE_SLIDE_MS);
-    }
-  } else if (_vitrineTimer) {
-    clearInterval(_vitrineTimer); _vitrineTimer = null;
-  }
-}
-
 // Retour automatique en veille après inactivité (écran propre pour le suivant).
 let idleTimer = null;
 const IDLE_MS = 90000;   // 90 s sans aucun événement -> retour à l'accueil
 function resetIdleTimer() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(fullReset, IDLE_MS);
-}
-
-// Vitrine forcée après 5 min d'inactivité RÉELLE (voix ou tactile) — distinct
-// du signal caméra (tablet_presence_loop/push_presence), qui ne pousse que
-// sur un changement de présence et peut rester bloqué sur "présent" sans que
-// personne n'interagisse vraiment (ex: quelqu'un immobile à proximité). Reset
-// uniquement sur une vraie activité (status/chat/tactile), jamais sur le
-// simple message "presence" lui-même — sinon ce timer ne se déclencherait
-// jamais tant qu'un visage traîne devant la caméra.
-let vitrineIdleTimer = null;
-const VITRINE_IDLE_MS = 5 * 60 * 1000;
-function resetVitrineIdleTimer() {
-  clearTimeout(vitrineIdleTimer);
-  vitrineIdleTimer = setTimeout(() => setVitrine(false), VITRINE_IDLE_MS);
-  setVitrine(true);   // une vraie activité sort immédiatement de la vitrine
 }
 
 // Nouvelle session : après 90 s SANS aucune interaction (ni voix ni tap), on
@@ -1519,7 +1397,6 @@ function renderContent(state) {
 // json.dumps() produit un objet JS valide tel quel, pas besoin de JSON.parse.
 const initialState    = {{ initial_state | safe }};
 const initialStatus   = {{ initial_status | safe }};
-const initialPresence = {{ initial_presence | safe }};
 const initialChoices = {{ initial_choices | safe }};
 const initialChat    = {{ initial_chat | safe }};
 // Token admin (voir tablet_server/server.py) : renvoyé par cette page sur ses
@@ -1534,19 +1411,15 @@ if (initialState && initialState.type && initialState.type !== 'idle') {
 }
 applyView();
 setAiStatus(initialStatus);
-setVitrine(initialPresence);
 setChoices([]);   // démarrage propre : jamais de boutons hérités au chargement
 initialChat.forEach(m => appendBubble(m.role, m.text));
 buildIdleMenu();
 resetIdleTimer();
-vitrineIdleTimer = setTimeout(() => setVitrine(false), VITRINE_IDLE_MS);   // démarre le compte à rebours sans forcer l'écran actif
 
 // Toute interaction tactile/clavier (pas seulement la voix/robot) repousse le
 // retour en veille → le reset n'a lieu qu'après 90 s SANS rien du tout.
 ['pointerdown', 'touchstart', 'keydown'].forEach(ev =>
   document.addEventListener(ev, resetIdleTimer, { passive: true }));
-['pointerdown', 'touchstart', 'keydown'].forEach(ev =>
-  document.addEventListener(ev, resetVitrineIdleTimer, { passive: true }));
 
 let _ignoreNextChoices = false;
 let _sseFails = 0;   // échecs de connexion SSE consécutifs (→ recharge si le serveur est durablement mort)
@@ -1571,8 +1444,7 @@ function connect() {
         setViewMode('menu');         // le robot est revenu à l'accueil
       }
     }
-    else if (msg.status) { setAiStatus(msg.status); resetVitrineIdleTimer(); }
-    else if ('presence' in msg) { setVitrine(msg.presence); }
+    else if (msg.status) { setAiStatus(msg.status); }
     else if (msg.assist_confirm) { showAssistConfirm(msg.assist_confirm.motif, msg.assist_confirm.langue); }  // demande vocale → écran d'avertissement
     else if (msg.call) { startCall(msg.call); }          // mise en relation humaine
     else if (msg.call_status) { setCallStatus(msg.call_status); }  // attente → communication établie
@@ -1595,7 +1467,6 @@ function connect() {
       else receiveChoices(msg.choices);
     }
     else if (msg.chat) {
-      resetVitrineIdleTimer();
       appendBubble(msg.chat.role, msg.chat.text);
       // L'utilisateur vient de poser une question (voix) → on passe en vue
       // Discussion (il voit le dialogue) + on retire les boutons de choix.
