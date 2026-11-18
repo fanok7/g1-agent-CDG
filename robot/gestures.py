@@ -2,9 +2,14 @@ import time
 import threading
 import robot.hardware as hardware
 
+import config
+
+# Mains Inspire démontées (config.INSPIRE_HANDS = False) : ne jamais relancer le
+# mouvement des doigts après un geste — sinon tentatives Modbus en timeout
+# (« Connection to (192.168.123.21x, 6000) failed »).
 try:
     from robot import hand_idle
-    _HAND_IDLE_AVAILABLE = True
+    _HAND_IDLE_AVAILABLE = config.INSPIRE_HANDS
 except Exception:
     _HAND_IDLE_AVAILABLE = False
 

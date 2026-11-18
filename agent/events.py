@@ -259,6 +259,32 @@ def _response_create(tool_name=None):
         msg['response'] = {'instructions': _TOOL_INSTRUCTIONS[tool_name]}
     return msg
 
+# ── Transcriptions fantômes ───────────────────────────────────────────────────
+# Sur du bruit ou l'écho de sa propre voix, la transcription invente souvent un
+# mot isolé. Ignoré s'il arrive peu après la fin de parole du robot ; les
+# formules typiques de sous-titres sont ignorées toujours. « oui »/« non » ne
+# sont JAMAIS filtrés (vraies réponses courtes).
+_PHANTOM_WORDS = {"bonjour", "d'accord", "ok", "okay", "merci", "euh", "hum", "hmm",
+                  "ah", "oh", "bon", "voilà", "salut", "bye"}
+_PHANTOM_ALWAYS = ("sous-titr", "merci d'avoir regardé", "abonnez-vous")
+_PHANTOM_WINDOW_S = 6.0
+_drop_resp = False   # réponse en cours à jeter (déclenchée par un fantôme)
+
+
+def _is_phantom(transcript: str) -> bool:
+    low = transcript.lower().strip()
+    if any(p in low for p in _PHANTOM_ALWAYS):
+        return True
+    mot = re.sub(r"[^\w']+", " ", low.replace("’", "'")).strip()
+    if mot not in _PHANTOM_WORDS:
+        return False
+    try:
+        with open(ipc.LAST_CONVERSATION_END) as f:
+            return time.time() - float(f.read()) < _PHANTOM_WINDOW_S
+    except (OSError, ValueError):
+        return False
+
+
 def _set_responding(state: bool):
     if state:
         open(_RESPONDING_FLAG, 'w').close()
@@ -554,6 +580,22 @@ async def receive_events_loop(ws):
                 print(f'[Toi] {transcript}  (VAD→transcription : {int((time.time() - _sst) * 1000)}ms)')
             else:
                 print(f'[Toi] {transcript}')
+            if transcript and _is_phantom(transcript):
+                # Mot isolé inventé par la transcription sur du bruit / l'écho
+                # de la voix du robot (constaté le 2026-11-18 : « Bonjour. »,
+                # « D'accord. », « OK. » jamais dits) : on annule la réponse
+                # lancée automatiquement et on retire l'énoncé de la conversation.
+                print(f'[MICRO] Ignoré (transcription fantôme) : {transcript!r}')
+                globals()['_drop_resp'] = True
+                await ws.send(json.dumps({'type': 'response.cancel'}))
+                if e.get('item_id'):
+                    await ws.send(json.dumps({'type': 'conversation.item.delete',
+                                              'item_id': e['item_id']}))
+                audio_buf.clear()
+                text_buf = ''
+                responding = False
+                _set_responding(False)
+                continue
             if transcript:
                 # Ferme le micro DÈS la transcription, pas seulement au premier delta
                 # audio (_set_responding(True) plus bas, idempotent) : entre la fin de
@@ -704,7 +746,7 @@ async def receive_events_loop(ws):
                     }))
 
         elif t == 'response.output_audio.done':
-            if os.path.exists(_AI_PAUSED_FLAG):
+            if os.path.exists(_AI_PAUSED_FLAG) or _drop_resp:
                 # Appel d'assistance en cours : on jette la réponse au lieu de la
                 # jouer — l'humain parle, l'IA reste muette.
                 audio_buf.clear()
@@ -813,6 +855,7 @@ async def receive_events_loop(ws):
             globals()['_resp_active'] = True
 
         elif t == 'response.done':
+            globals()['_drop_resp'] = False
             globals()['_resp_active'] = False
             globals()['_turn_tgt'] = None   # garde-fou interprète : tour terminé
             # _turn_retried n'est PAS remis à 0 ici : sinon une réponse régénérée
