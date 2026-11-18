@@ -123,12 +123,7 @@ def _someone_present() -> bool:
         _last_presence_read = now
         if _read_presence():
             _last_face_seen = now
-    # En pleine conversation (phrase réelle il y a moins de 20 s), le visage
-    # peut sortir du cadre ou être vu trop petit : on maintient alors 45 s.
-    # Il faut qu'un visage ait ouvert le micro au départ : le bruit seul ne
-    # peut pas le garder ouvert indéfiniment (une phrase fantôme est ignorée).
-    hold = 45.0 if now - _last_real_speech < 20.0 else _config.MIC_PRESENCE_HOLD_S
-    return now - _last_face_seen < hold
+    return now - _last_face_seen < _config.MIC_PRESENCE_HOLD_S
 
 
 # ── Briques communes aux boucles d'injection (rps, texte, chute, feu, QR,
@@ -294,6 +289,18 @@ def _name_was_said(nom: str) -> bool:
     entendu = _norm(' '.join(_recent_user_texts))
     mots = [m for m in re.findall(r"\w+", _norm(nom)) if len(m) >= 3]
     return any(re.search(r'\b' + re.escape(m) + r'\b', entendu) for m in mots)
+
+
+_OUI = re.compile(r"\b(oui|ouais|d'accord|ok|okay|vas-y|allez-y|volontiers|bien s[uû]r|"
+                  r"je veux bien|avec plaisir|s'il vous pla[iî]t|exactement|c'est [cç]a|parfait)\b", re.I)
+
+
+def _consent_given(args: dict) -> bool:
+    """SMS à Samy : il faut un oui dans la DERNIÈRE phrase du visiteur. Exception :
+    le flux badge (accord implicite, voir le prompt)."""
+    if 'badge' in (args.get('message') or '').lower():
+        return True
+    return bool(_OUI.search(_last_user_text.replace('’', "'")))
 
 
 def _is_phantom(transcript: str) -> bool:
@@ -497,8 +504,10 @@ async def send_audio_loop(ws):
             # pour une phrase relançait la fenêtre de 12 s et le micro restait ouvert
             # sans personne devant. Seul un visage proche (≥ MIN_FACE_HEIGHT_PX côté
             # Thor) le garde ouvert, MIC_PRESENCE_HOLD_S après le dernier vu.
-            busy = (os.path.exists(_RESPONDING_FLAG) or os.path.exists(_AI_PAUSED_FLAG))
-            present = busy or _someone_present()
+            # Seul l'appel d'assistance garde le micro ouvert sans visage (le
+            # micro sert alors à l'appel). Le robot qui parle ne compte plus :
+            # sans visage, le micro se ferme (demande du 2026-11-18).
+            present = os.path.exists(_AI_PAUSED_FLAG) or _someone_present()
             if not present and _stream_open:
                 # Personne devant la caméra et pas de conversation : on ferme vraiment
                 # le flux ALSA (le micro n'est plus ouvert, pas seulement ignoré).
@@ -954,7 +963,12 @@ async def receive_events_loop(ws):
                 args = json.loads(e.get('arguments') or entry['args'] or '{}')
                 _vprint(f'[TOOL] Args : {args}')
                 # Exécution dans un thread pool : ne bloque plus la boucle asyncio
-                if name == 'signaler_visiteur' and not _name_was_said(args.get('nom', '')):
+                if name == 'signaler_visiteur' and not _consent_given(args):
+                    print(f"[TOOL] signaler_visiteur refusé : pas de oui explicite (dernière phrase : {_last_user_text!r})")
+                    result = ("SMS NON envoyé : le visiteur n'a pas dit oui. Repose clairement la "
+                              "question « Je peux prévenir Samy de votre arrivée ? » et attends un oui.")
+                    _tool_status = "error"
+                elif name == 'signaler_visiteur' and not _name_was_said(args.get('nom', '')):
                     # Nom inventé par le modèle (essai du 2026-11-18 : SMS pour
                     # « Ahmed » alors que personne n'avait dit ce nom).
                     print(f"[TOOL] signaler_visiteur refusé : {args.get('nom')!r} jamais dit par le visiteur")

@@ -65,7 +65,7 @@ MIC_RMS_THRESHOLD = float(_env('MIC_RMS_THRESHOLD', '0'))
 # Micro ouvert seulement si quelqu'un est devant la caméra : on le garde ouvert
 # ce nombre de secondes après le DERNIER visage vu (la détection décroche d'une
 # image à l'autre — sans ce délai, le micro clignotait).
-MIC_PRESENCE_HOLD_S = float(_env('MIC_PRESENCE_HOLD_S', '15'))
+MIC_PRESENCE_HOLD_S = float(_env('MIC_PRESENCE_HOLD_S', '8'))
 # Salutation proactive : une personne déjà saluée (connue par son prénom, ou
 # inconnue par son empreinte de visage) n'est pas resaluée pendant ce délai (s).
 # Mémoire vive uniquement (aucune photo enregistrée), effacée au redémarrage.
