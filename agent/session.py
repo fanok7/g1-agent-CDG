@@ -86,7 +86,7 @@ async def connect():
                     # transcription (vs near_field pour un micro-casque proche).
                     'noise_reduction': {'type': 'far_field'},
                     'transcription': {
-                        'model': 'gpt-4o-mini-transcribe',
+                        'model': 'gpt-transcribe',   # meilleur sur nos enregistrements du 2026-11-18 (voix lointaine complète, rien inventé sur le silence)
                         # Pas de 'language' forcé pour CDG/Daneel : auto-détection →
                         # le robot comprend et répond dans la langue de l'interlocuteur
                         # (FR, EN, ES...). En iinterim, les visiteurs sont quasi
