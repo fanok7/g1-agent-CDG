@@ -394,6 +394,7 @@ async def send_audio_loop(ws):
     # pour la clore. Sans lui (essai voix du 2026-11-18), aucune phrase n'était
     # transcrite tant qu'un bruit fort ne rouvrait pas le micro — jusqu'à 236 s.
     _TRAILING_SILENCE_S = 3.0
+    _preroll = collections.deque(maxlen=20)   # 20 × 20 ms = 0,4 s avant l'ouverture du seuil
 
     # Dernier passage du callback micro : il tourne 50 fois/s tant que le micro
     # répond (même en silence) — s'il s'arrête alors que le flux est censé être
@@ -418,11 +419,19 @@ async def send_audio_loop(ws):
             rms = float(np.sqrt(np.mean(samples.astype(np.float32) ** 2)))
             now = time.time()
             if rms >= _config.MIC_RMS_THRESHOLD:
+                if not _gate['open']:
+                    # Pré-roll : la 1re syllabe, plus douce, reste sous le seuil et
+                    # était perdue (« inscription » transcrit « action », « question »…
+                    # le 2026-11-19). On renvoie les 0,4 s qui précèdent l'ouverture.
+                    for prev in _preroll:
+                        loop.call_soon_threadsafe(q.put_nowait, prev)
+                    _preroll.clear()
                 _gate['open'] = True
                 _gate['last_above'] = now
             elif now - _gate['last_above'] > _HANGOVER_S:
                 _gate['open'] = False
             if not _gate['open']:
+                _preroll.append(samples.tobytes())
                 if now - _gate['last_above'] > _TRAILING_SILENCE_S:
                     return
                 samples = np.zeros_like(samples)   # silence propre : clôt la phrase côté serveur
