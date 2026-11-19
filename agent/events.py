@@ -314,7 +314,8 @@ def _turn_reminders() -> str:
         out.append(f"La personne devant toi est {name}, reconnue : ne lui demande PAS son nom ; là où il faut un nom (chercher_rdv_personne, signaler_visiteur), utilise directement « {name} ».")
     if now - _accueil_asked_at < 300 and _config.ROBOT_MODE == "iinterim":
         out.append("Tu as DÉJÀ posé la question rendez-vous / inscription / mission : ne la repose pas. "
-                   "Si cette phrase ne t'est pas adressée ou n'a pas de sens pour l'accueil, réponds uniquement « … ». "
+                   "Si cette phrase est clairement dite à quelqu'un d'autre (conversation entre visiteurs), réponds uniquement « … » ; "
+                   "si elle peut t'être adressée mais semble déformée, devine le sens ou demande confirmation. "
                    "Un prénom entendu dans une conversation n'est pas un nouveau visiteur.")
     return (" [Rappel : " + " ".join(out) + "]") if out else ""
 
@@ -790,7 +791,10 @@ async def receive_events_loop(ws):
                 # donc à False (agent/session.py) et la réponse part d'ici.
                 await _inject_user_message(ws, (
                     f"[Transcription fiable de ce que le visiteur vient de dire : « {transcript} » — "
-                    f"réponds à CE texte ; l'audio a pu être mal entendu.]" + _turn_reminders()))
+                    f"réponds à CE texte. Un mot peut y être déformé à l'oreille (ex. « tourelle » pour "
+                    f"« tour Eiffel », « masque » pour « m'inscrire ») : comprends le sens le plus "
+                    f"probable dans le contexte, et s'il reste un doute, demande confirmation "
+                    f"(« Vous voulez dire … ? ») au lieu de prendre le mot tel quel.]" + _turn_reminders()))
 
         elif t == 'response.output_audio.delta':
             _delta = base64.b64decode(e['delta'])
