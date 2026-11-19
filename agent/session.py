@@ -54,6 +54,41 @@ def build_instructions() -> str:
     )
 
 
+# Indice du transcripteur. Le mode iinterim force le français (visiteurs
+# francophones) ; CDG/Daneel détectent la langue. Le prompt donne le vocabulaire
+# de l'agence et, après chaque réponse du robot, sa dernière phrase : sans ce
+# contexte, un bout de son peu clair devenait un mot au hasard (« Mexicain »,
+# « tourelle » pour « tour Eiffel » — essai du 2026-11-19 ; transcrit d'un bloc,
+# avec contexte, le même audio donnait bien « tour Eiffel »).
+_VOCAB_IINTERIM = ("Conversation en français dans une agence d'intérim. Transcris fidèlement "
+                   "ce que dit le visiteur, prénoms et noms compris, sans les remplacer par un "
+                   "mot proche plus courant ; si un passage est inaudible, ne l'invente pas. "
+                   "Mots fréquents : inscription, m'inscrire, rendez-vous, mission, intérim, "
+                   "sûreté aéroportuaire, soins infirmiers, conduite poids lourd, bus, badge, "
+                   "diplômes, Samy.")
+
+
+def transcription_config(derniere_phrase_robot: str = "") -> dict:
+    cfg = {'model': 'gpt-transcribe'}   # le plus fidèle sur nos enregistrements (2026-11-18)
+    prompt = ""
+    if ROBOT_MODE == 'iinterim':
+        cfg['language'] = 'fr'
+        prompt = _VOCAB_IINTERIM
+    if derniere_phrase_robot:
+        prompt += (" Le robot vient de dire au visiteur : « " + derniere_phrase_robot[-300:] +
+                   " » — le visiteur y répond.")
+    if prompt.strip():
+        cfg['prompt'] = prompt.strip()
+    return cfg
+
+
+async def update_transcription_context(ws, derniere_phrase_robot: str) -> None:
+    """Après chaque réponse du robot : le transcripteur connaît la question posée."""
+    await ws.send(json.dumps({'type': 'session.update', 'session': {
+        'type': 'realtime',
+        'audio': {'input': {'transcription': transcription_config(derniere_phrase_robot)}}}}))
+
+
 async def connect():
     headers = {'Authorization': f'Bearer {OPENAI_API_KEY}'}
     print('[AGENT] Connexion OpenAI Realtime...')
@@ -85,29 +120,7 @@ async def connect():
                     # far_field filtre le bruit ambiant AVANT le VAD et la
                     # transcription (vs near_field pour un micro-casque proche).
                     'noise_reduction': None,   # far_field EFFAÇAIT la voix à distance (test du 2026-11-18 : 13 s de parole jamais détectées) — le seuil RMS côté robot filtre déjà le bruit
-                    'transcription': {
-                        'model': 'gpt-transcribe',   # meilleur sur nos enregistrements du 2026-11-18 (voix lointaine complète, rien inventé sur le silence)
-                        # Pas de 'language' forcé pour CDG/Daneel : auto-détection →
-                        # le robot comprend et répond dans la langue de l'interlocuteur
-                        # (FR, EN, ES...). En iinterim, les visiteurs sont quasi
-                        # exclusivement francophones (agence à Paris) : forcer 'fr'
-                        # évite les erreurs de détection de langue qui dégradaient la
-                        # transcription (le modèle n'a plus à deviner la langue).
-                        **({'language': 'fr'} if ROBOT_MODE == 'iinterim' else {}),
-                        # 'prompt' : indice de vocabulaire (mécanisme Whisper standard) —
-                        # aide le modèle à mieux transcrire les noms/prénoms propres,
-                        # qu'il a tendance à mal orthographier ou halluciner sur du son
-                        # ambigu. Reste général (pas de liste figée de prénoms) : sert à
-                        # orienter le style de transcription attendu, pas à deviner.
-                        **({'prompt': "Conversation en français dans une agence d'intérim. "
-                                      "Transcris fidèlement les prénoms et noms de famille "
-                                      "français ou étrangers prononcés par le visiteur, sans "
-                                      "les remplacer par un mot proche plus courant. Mots fréquents : "
-                                      "inscription, m'inscrire, je voudrais m'inscrire, rendez-vous, "
-                                      "mission, intérim, sûreté aéroportuaire, soins infirmiers, "
-                                      "conduite poids lourd, bus, badge, diplômes, Samy."}
-                           if ROBOT_MODE == 'iinterim' else {}),
-                    },
+                    'transcription': transcription_config(),
                     'turn_detection': {
                         'type': 'semantic_vad',
                         # False : le robot doit toujours finir sa phrase avant de

@@ -374,3 +374,61 @@ client, et casse la portabilité en démo. L'USB reste le mode de référence.
 | `/tmp/tablet_client.log` | Journal du navigateur de la tablette |
 | `/tmp/assist_debug.log` | Trace des demandes d'assistance |
 | `/tmp/ai_paused` | Verrou : IA muette pendant un appel |
+
+---
+
+## Liaison sans fil — Bluetooth PAN (depuis le 2026-11-19)
+
+La tablette joint désormais le robot **sans câble**, par un petit réseau Bluetooth dont le
+robot est le serveur. Ce réseau ne dépend pas du Wi-Fi du site, donc l'isolation des
+clients (la raison du passage à l'USB) ne s'applique pas.
+
+```text
+Tablette (bt-pan 192.168.50.x) ──Bluetooth──▶ robot pan0 192.168.50.1
+   Fully Kiosk : http://192.168.50.1:8000        ├─ :8000 serveur tablette (main.py)
+   Internet de la tablette ─────────────────────┘─ NAT ▶ wlan0 ▶ Internet (iframe Maps)
+```
+
+| Élément | Valeur |
+|---|---|
+| Nom Bluetooth du robot | `G1-Robot` (contrôleur `94:BA:06:F8:17:40`) |
+| URL Fully Kiosk (*Start URL*) | **`http://192.168.50.1:8000`** (remplace `localhost:8000`) |
+| Adresses | robot `192.168.50.1`, tablette `192.168.50.10–50` (DHCP `dnsmasq-pan0`) |
+| Services robot | `bt-nap-pan0` (serveur NAP), `dnsmasq-pan0` (DHCP + DNS 8.8.8.8/1.1.1.1), `bt-agent` (appairage), **`pan0-net`** (NAT + pare-feu) |
+| Fichiers | `scripts/pan0-net.sh` → `/usr/local/sbin/`, `scripts/pan0-net.service` → `/etc/systemd/system/` |
+
+### ⚠️ Le Wi-Fi de la tablette doit rester COUPÉ
+
+Android ne démarre **pas** le réseau Bluetooth tant qu'un Wi-Fi avec Internet est connecté
+(il le garde « en réserve ») : la tablette n'obtient alors pas d'adresse et `192.168.50.1`
+est injoignable. Le Wi-Fi est donc désactivé (`adb shell svc wifi disable`) : la tablette
+sort sur Internet **à travers le robot**. Si quelqu'un réactive le Wi-Fi, l'écran tombe.
+
+### Sécurité
+
+- Depuis `pan0`, le pare-feu n'ouvre **que** le port 8000, le DHCP et le ping (SSH fermé).
+- Le robot n'est **ni visible ni appairable** en Bluetooth (`Discoverable=false`,
+  persistant). La tablette déjà appairée se reconnecte quand même.
+- `DiscoverableTimeout` / `PairableTimeout` = 180 s dans `/etc/bluetooth/main.conf` :
+  si on rouvre l'appairage, il se referme seul au bout de 3 min.
+
+### Appairer une nouvelle tablette
+
+```bash
+bluetoothctl pairable on; bluetoothctl discoverable on   # ouvert 3 min
+```
+Sur la tablette : Paramètres → Bluetooth → Associer → **G1-Robot**, puis dans la fiche de
+l'appareil activer **Accès Internet**. Couper le Wi-Fi. Fully Kiosk → Settings → Web Content
+Settings → Start URL = `http://192.168.50.1:8000`.
+
+### Vérifier la liaison
+
+```bash
+ip -br link | grep bnep          # bnep0 présent = tablette connectée
+cat /var/lib/misc/dnsmasq.leases # adresse attribuée à la tablette
+sudo iptables -S | grep pan0-net # règles NAT/pare-feu en place
+curl -s localhost:8000/ping      # main.py vivant
+```
+
+Le tunnel USB (`adb-reverse-tablet`) reste installé : en dépannage, rebrancher le câble et
+remettre la Start URL sur `http://localhost:8000` suffit à revenir à l'ancien mode.

@@ -13,7 +13,7 @@ from tools.screenshot_tool import (send_image_email, FALL_RECIPIENT as _FALL_REC
                                    FIRE_RECIPIENT as _FIRE_RECIPIENT)
 
 from agent.text_input import input_queue as _text_input_queue
-from agent.session import wake_tool_group
+from agent.session import wake_tool_group, update_transcription_context
 import agent.speaker_verify as _speaker_verify
 import analytics as _analytics   # statistiques anonymes (questions, langues, zones)
 
@@ -888,6 +888,11 @@ async def receive_events_loop(ws):
                 continue
             if audio_buf:
                 print(f'[G1] {text_buf}')
+                if not TRANSLATE_MODE:
+                    try:
+                        await update_transcription_context(ws, text_buf.strip())
+                    except Exception as _ex:
+                        _vprint(f'[AGENT] Contexte transcripteur non mis à jour : {_ex}')
                 _low = text_buf.lower()
                 if 'rendez-vous' in _low and 'inscription' in _low and 'mission' in _low:
                     globals()['_accueil_asked_at'] = time.time()
