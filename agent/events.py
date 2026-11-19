@@ -856,13 +856,17 @@ async def receive_events_loop(ws):
             # cours de génération à celle du tour utilisateur ; en cas de
             # désaccord net, on annule et on régénère avec une instruction
             # dure (1 retry max par tour, comme l'interprète).
-            elif not TRANSLATE_MODE and _turn_user_lang and _turn_retried == 0 \
+            elif not TRANSLATE_MODE and _config.ROBOT_MODE != "iinterim" \
+                    and _turn_user_lang and _turn_retried == 0 \
                     and len(text_buf.strip()) >= 15:
+                # (I-Interim parle toujours français : pas de bascule de langue.)
                 _out_lang = _detect_lang(text_buf)
                 if _out_lang and _out_lang != _turn_user_lang:
                     globals()['_turn_retried'] = 1
                     _nom = _LANG_NAMES.get(_turn_user_lang, _turn_user_lang)
                     print(f'[G1] Réponse en mauvaise langue ({_out_lang}) — regénération ({_nom}).')
+                    usb_clear('voix')      # coupe le début déjà lu en flux
+                    streamed = False
                     responding = False
                     _set_responding(False)
                     audio_buf.clear()

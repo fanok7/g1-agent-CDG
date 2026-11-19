@@ -70,10 +70,11 @@ _VOCAB_IINTERIM = ("Conversation en français à l'accueil d'une agence d'intér
 
 
 def transcription_config(derniere_phrase_robot: str = "") -> dict:
-    # gpt-live-transcribe (modèle prévu pour le direct) depuis le 2026-11-19 : seul à
-    # rendre « je veux aller à la tour Eiffel » exploitable en direct (« Allez à la tour
-    # Eiffel ») là où gpt-transcribe donnait « Elle a tous les peines ».
-    cfg = {'model': 'gpt-live-transcribe'}
+    # gpt-transcribe : le plus fidèle sur nos enregistrements. gpt-live-transcribe,
+    # essayé le 2026-11-19, ignore language='fr' (« I don't know », « Yep », du
+    # japonais) : inutilisable en I-Interim, où le garde-fou de langue basculait
+    # alors la réponse en anglais.
+    cfg = {'model': 'gpt-transcribe'}
     prompt = ""
     if ROBOT_MODE == 'iinterim':
         cfg['language'] = 'fr'
