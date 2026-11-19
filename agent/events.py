@@ -1345,10 +1345,6 @@ async def qr_alert_loop(ws):
 # (empreinte de visage, horodatage). Mémoire vive seulement, aucune photo.
 _greeted_known: dict = {}
 _greeted_unknowns: list = []
-# Une conversation a eu lieu il y a moins de ce délai (s) : les visages présents
-# sont considérés comme déjà accueillis (la personne parle déjà au robot) — on
-# les mémorise sans injecter de nouveau « bonjour ».
-_GREET_SKIP_IF_TALKED_S = 120.0
 
 
 async def face_greeting_loop(ws):
