@@ -304,11 +304,21 @@ _ASKS_KNOWN = re.compile(r"\b(tu|vous) (me|nous) (connai|reconnai)|qui (suis-je|
 # les consignes générales du prompt (essai du 2026-11-19 : question d'accueil
 # reposée 14 fois en 3 min, nom demandé à Anne pourtant reconnue).
 _accueil_asked_at = 0.0
+_filieres_asked_at = 0.0     # dernière fois que le robot a énuméré les 3 filières
 _known_here = (None, 0.0)      # (prénom, heure) du dernier visage connu salué
 
 
 def _turn_reminders() -> str:
-    now, out = time.time(), []
+    now, out = time.time(), ["Réponds en 1 ou 2 phrases courtes, pas plus."]
+    if _config.ROBOT_MODE == "iinterim":
+        out.append("Suis l'arbre d'accueil du prompt sans mélanger les branches (mission ≠ rendez-vous). "
+                   "Ne conclus jamais « pas dans nos filières » sur un seul mot douteux : fais d'abord confirmer.")
+    if _config.ROBOT_MODE == "iinterim" and now - _filieres_asked_at < 120:
+        out.append("Tu viens de proposer les filières : un mot qui ressemble à l'une d'elles est cette "
+                   "filière (« fermier », « infirmière », « en fermier » → Soins infirmiers ; « sûr », "
+                   "« sécurité aéroport » → Sûreté aéroportuaire ; « poids », « chauffeur », « bus » → "
+                   "Conduite Poids Lourd ou bus). Confirme-la, puis enchaîne sur l'étape suivante de l'arbre "
+                   "(diplômes à jour ? puis nom et prénom, puis prévenir Samy) — ne saute aucune étape.")
     name, t = _known_here
     if name and now - t < 300 and _config.ROBOT_MODE == "iinterim":
         out.append(f"La personne devant toi est {name}, reconnue : ne lui demande PAS son nom ; là où il faut un nom (chercher_rdv_personne, signaler_visiteur), utilise directement « {name} ».")
@@ -317,7 +327,7 @@ def _turn_reminders() -> str:
                    "Si cette phrase est clairement dite à quelqu'un d'autre (conversation entre visiteurs), réponds uniquement « … » ; "
                    "si elle peut t'être adressée mais semble déformée, devine le sens ou demande confirmation. "
                    "Un prénom entendu dans une conversation n'est pas un nouveau visiteur.")
-    return (" [Rappel : " + " ".join(out) + "]") if out else ""
+    return " [Rappel : " + " ".join(out) + "]"
 
 
 # ── Enregistrement de diagnostic (G1_MIC_DEBUG=1) ─────────────────────────────
@@ -800,8 +810,9 @@ async def receive_events_loop(ws):
                     f"[Transcription fiable de ce que le visiteur vient de dire : « {transcript} » — "
                     f"réponds à CE texte. Un mot peut y être déformé à l'oreille (ex. « tourelle » pour "
                     f"« tour Eiffel », « masque » pour « m'inscrire ») : comprends le sens le plus "
-                    f"probable dans le contexte, et s'il reste un doute, demande confirmation "
-                    f"(« Vous voulez dire … ? ») au lieu de prendre le mot tel quel.]" + _turn_reminders()))
+                    f"probable dans le contexte ; demande confirmation (« Vous voulez dire … ? ») "
+                    f"SEULEMENT si la phrase est vraiment douteuse — une phrase claire se traite "
+                    f"directement, sans la faire répéter.]" + _turn_reminders()))
 
         elif t == 'response.output_audio.delta':
             _delta = base64.b64decode(e['delta'])
@@ -909,6 +920,8 @@ async def receive_events_loop(ws):
                     except Exception as _ex:
                         _vprint(f'[AGENT] Contexte transcripteur non mis à jour : {_ex}')
                 _low = text_buf.lower()
+                if 'infirmier' in _low and ('sûreté' in _low or 'surete' in _low):
+                    globals()['_filieres_asked_at'] = time.time()
                 if 'rendez-vous' in _low and 'inscription' in _low and 'mission' in _low:
                     globals()['_accueil_asked_at'] = time.time()
                 # Télémétrie : la question du visiteur est enregistrée MAINTENANT
@@ -1184,6 +1197,7 @@ async def text_input_loop(ws):
 
         _vprint(f'[TEXTE] {text}')
         _recent_user_texts.append(text)
+        globals()['_last_user_text'] = text   # bouton « Oui » de la tablette = vrai oui (SMS)
         # Texte tapé (terminal/tablette) : mêmes réveils d'outils endormis que la
         # voix — sinon « mets du Daft Punk » tapé ne trouvait jamais Spotify. Ici
         # la réponse n'est pas encore créée : pas besoin d'annuler/relancer.
