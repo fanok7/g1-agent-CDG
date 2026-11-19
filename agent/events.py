@@ -319,6 +319,32 @@ def _turn_reminders() -> str:
     return (" [Rappel : " + " ".join(out) + "]") if out else ""
 
 
+# ── Enregistrement de diagnostic (G1_MIC_DEBUG=1) ─────────────────────────────
+# Écrit dans /tmp/g1_mic_debug.wav l'audio EXACT envoyé à OpenAI (après seuil et
+# pré-roll), 10 min max, écrasé à chaque lancement. Désactivé par défaut :
+# c'est un enregistrement des visiteurs, à réserver aux essais.
+_DEBUG_WAV = None
+if os.environ.get('G1_MIC_DEBUG') == '1':
+    import wave as _wave
+    _DEBUG_WAV = _wave.open('/tmp/g1_mic_debug.wav', 'wb')
+    _DEBUG_WAV.setnchannels(1); _DEBUG_WAV.setsampwidth(2); _DEBUG_WAV.setframerate(24000)
+    print('[MICRO] Diagnostic : audio envoyé enregistré dans /tmp/g1_mic_debug.wav')
+_debug_frames = 0
+
+
+def _debug_rec(samples) -> None:
+    global _DEBUG_WAV, _debug_frames
+    if _DEBUG_WAV is None:
+        return
+    try:
+        _DEBUG_WAV.writeframes(samples.tobytes())
+        _debug_frames += len(samples)
+        if _debug_frames > 24000 * 600:
+            _DEBUG_WAV.close(); _DEBUG_WAV = None
+    except Exception:
+        _DEBUG_WAV = None
+
+
 def _consent_given(args: dict) -> bool:
     """SMS à Samy : il faut un oui dans la DERNIÈRE phrase du visiteur. Exception :
     le flux badge (accord implicite, voir le prompt)."""
@@ -463,6 +489,7 @@ async def send_audio_loop(ws):
                                         MICRO_SR // 2 if MICRO_SR == 48000 else MICRO_SR)
         except Exception:
             pass
+        _debug_rec(samples)
         loop.call_soon_threadsafe(q.put_nowait, samples.tobytes())
 
     # Retry court : à la reconnexion WS, cette boucle repart de zéro et retente
