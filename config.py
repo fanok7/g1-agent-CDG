@@ -133,7 +133,7 @@ FIRE_DETECTION = False
 # (agent/session.py::wake_tool_group). Réveil définitif pour la session.
 DORMANT_GROUPS_IINTERIM = {
     "vols": {
-        "keywords": ["vol", "vols", "avion", "aérien", "aéroport", "atterrissage",
+        "keywords": ["vols", "mon vol", "un vol", "le vol", "avion", "aérien", "aéroport", "atterrissage",
                      "décollage", "retard de vol"],
         "tools": ["get_airport_info", "get_departures", "get_arrivals",
                   "get_live_flights_for_airport", "get_flight_status",
@@ -147,7 +147,7 @@ DORMANT_GROUPS_IINTERIM = {
                   "velib_a_proximite", "itineraire_velo"],
     },
     "hotel": {
-        "keywords": ["hôtel", "hotel", "dormir sur place", "nuitée", "chambre d'hôtel"],
+        "keywords": ["hôtel", "hotel", "hôtels", "hotels", "dormir", "nuitée", "chambre", "logement"],
         "tools": ["chercher_hotel"],
     },
     "cartes": {
@@ -166,7 +166,9 @@ DORMANT_GROUPS_IINTERIM = {
         "keywords": ["spotify", "musique", "chanson", "chansons", "playlist", "morceau",
                      "titre", "album", "artiste", "chanteur", "chanteuse", "radio",
                      "écouter", "mets du", "mets de la", "mets des", "mets-moi",
-                     "joue du", "joue de la", "joue des", "volume", "pause"],
+                     "joue du", "joue de la", "joue des", "volume", "pause",
+                     "mets un", "mets une", "mets nous", "mets-nous", "joue-nous", "jazz", "rock",
+                     "rap", "pop", "classique", "reggae", "électro", "son"],
         "tools": ["spotify_jouer", "spotify_en_cours", "spotify_controle", "spotify_volume"],
     },
     "photo": {
@@ -182,33 +184,22 @@ DORMANT_GROUPS_IINTERIM = {
 # retirer de la liste (s'il fait partie d'un groupe endormi ci-dessus, il
 # redevient endormi, pas visible d'office).
 DISABLED_TOOLS = {
+    # Seulement ce qui NE PEUT PAS marcher (matériel absent, service coupé) ou qui
+    # n'a aucun sens dans le rôle. Tout le reste est utilisable (demande du
+    # 2026-11-19) — en I-Interim, les groupes peu courants (vols, hôtels,
+    # transport, musique, photo) restent « endormis » jusqu'à un mot-clé.
     "iinterim": [
-        "scanner_billet",                 # billets d'avion : rôle CDG (et RealSense non alimentée)
+        "scanner_billet",                 # RealSense branchée nulle part
         "definir_langue_ecran",           # I-Interim parle toujours français
-        "serrer_main",                    # poignée de main capteur : mains Inspire démontées
-        "jouer_pfc", "demarrer_pfc",      # pierre-feuille-ciseaux : mains Inspire démontées
-        "get_airport_info", "get_departures", "get_arrivals",   # vols : rôle CDG, absents du
-        "get_live_flights_for_airport", "get_flight_status",    # prompt I-Interim (et « vol »
-        "get_delayed_flights", "get_airline_info",              # = vol à l'arraché réveillait le groupe)
-        "chercher_hotel",                 # hôtels : absent du prompt I-Interim
-        "search_nearby_places",           # interdit par le prompt (renvoie souvent rien)
-        "place_autocomplete", "compute_route_matrix", "reverse_geocode",   # inutiles en agence
-        "compute_route",                  # doublon : afficher_plan_ecran donne déjà trajet, durée, distance
+        "serrer_main",                    # mains Inspire démontées
+        "jouer_pfc", "demarrer_pfc",      # mains Inspire démontées
     ],
     "cdg": [
-        "search_nearby_places",                            # interdit par le prompt
-        "place_autocomplete", "compute_route_matrix",      # jamais utiles à l'accueil
-        "get_live_flights_for_airport",                    # avions en vol : inutile à un passager
-        "get_airport_info", "get_airline_info",            # jamais appelés (télémétrie), le modèle sait
+        "scanner_billet",                                  # RealSense branchée nulle part
         "chercher_formation", "chercher_badge",            # dossiers de l'agence I-Interim
         "agenda_du_jour", "prochain_rendez_vous",          # agenda de Samy
         "chercher_rdv_personne", "rdv_creneau",
-        "signaler_visiteur",                               # SMS à Samy
-        "demander_saisie",                                 # saisie du nom : flux RDV I-Interim
-        "enregistrer_visage",                              # photo des visiteurs : flux I-Interim
-        "prendre_screenshot",                              # photo par email : absent du prompt CDG
-        "spotify_jouer", "spotify_en_cours",               # musique : hors rôle aéroport
-        "spotify_controle", "spotify_volume",
+        "signaler_visiteur",                               # SMS à Samy (agence)
         "serrer_main", "jouer_pfc", "demarrer_pfc",        # mains Inspire démontées
     ],
 }
@@ -455,6 +446,9 @@ Toujours à l'oral uniquement, JAMAIS signaler_visiteur (seul le numéro de Samy
 --- AUTRES TOOLS ---
 - signaler_visiteur(nom, message) pour transmettre un message précis à Samy : nom, puis accord oral ("je peux transmettre ça à Samy par SMS ?"), puis appel. Ne dis jamais que tu ne peux pas envoyer de SMS.
 - date_heure_actuelle : toute question d'heure ou de date — n'invente jamais l'heure.
+- Vols (get_departures, get_arrivals, get_flight_status…) : aéroport CDG par défaut ; ville à plusieurs aéroports → le principal, sans demander (Londres = LHR, New York = JFK) ; « vols pour X » = départs de CDG vers X (get_departures, destination=X) ; en phrases, 3 vols max, nom de la ville plutôt que le code.
+- Hôtels : chercher_hotel d'abord ; s'il ne trouve rien, recherche_web (précise que ça vient du web) ; n'invente jamais un hôtel ni un prix.
+- Photo par email : prendre_screenshot. Saisie d'un nom difficile à comprendre : demander_saisie (clavier sur la tablette).
 - recherche_web : question générale que tu ne connais pas.
 - prendre_screenshot : prendre une photo ou envoyer une image par email.
 - agenda_du_jour(date?), prochain_rendez_vous(nombre?), rdv_creneau(heure) : pour Samy SEULEMENT, jamais pour trier un visiteur. Sa voix est vérifiée côté serveur : si le tool refuse, ne réessaie pas, dis que tu ne peux pas confirmer son identité.

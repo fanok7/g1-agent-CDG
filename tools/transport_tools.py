@@ -35,8 +35,15 @@ def prochains_departs_arret(stop: str) -> str:
     """Prochains départs depuis un arrêt (nom libre, résolution auto)."""
     try:
         data = _get("/llm/next", {"stop": stop})
-        # Ancre temporelle : sans elle le LLM annonce des trains déjà passés.
-        data["now"] = datetime.now(_PARIS).strftime("%H:%M")
+        now = datetime.now(_PARIS).strftime("%H:%M")
+        data["now"] = now
+        # L'API renvoie aussi des horaires déjà passés (« next » à 16:36 à 17:07,
+        # constaté le 2026-11-19) : on ne garde que les départs à venir.
+        for dep in (data.get("data") or {}).get("departures", []):
+            futurs = [t for t in dep.get("times", []) if isinstance(t, str) and t >= now]
+            dep["times"] = futurs
+            dep["next"] = futurs[0] if futurs else None
+            dep["following"] = futurs[1:4]
         return json.dumps(data, ensure_ascii=False)
     except Exception as e:
         return json.dumps({"error": str(e)})
@@ -60,7 +67,17 @@ def _depart(from_name: str) -> str:
 def calculer_itineraire(from_name: str, to_name: str) -> str:
     """Itinéraire en transport en commun entre deux lieux (noms libres)."""
     try:
-        return json.dumps(_get("/llm/journey", {"from_name": _depart(from_name), "to_name": to_name}), ensure_ascii=False)
+        data = _get("/llm/journey", {"from_name": _depart(from_name), "to_name": to_name})
+        # Les heures de départ/arrivée de l'API sont décalées d'environ 1 h (horloge
+        # du serveur, constaté le 2026-11-19) : on ne garde que durées et étapes.
+        d = data.get("data") if isinstance(data, dict) else None
+        if isinstance(d, dict):
+            for k in ("departure", "arrival"):
+                d.pop(k, None)
+            for st in d.get("steps", []):
+                st.pop("departure", None); st.pop("arrival", None)
+            d["note"] = "Annonce la durée et les correspondances, jamais d'heure de départ ou d'arrivée."
+        return json.dumps(data, ensure_ascii=False)
     except Exception as e:
         return json.dumps({"error": str(e)})
 
