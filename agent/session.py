@@ -60,12 +60,13 @@ def build_instructions() -> str:
 # contexte, un bout de son peu clair devenait un mot au hasard (« Mexicain »,
 # « tourelle » pour « tour Eiffel » — essai du 2026-11-19 ; transcrit d'un bloc,
 # avec contexte, le même audio donnait bien « tour Eiffel »).
-_VOCAB_IINTERIM = ("Conversation en français dans une agence d'intérim. Transcris fidèlement "
-                   "ce que dit le visiteur, prénoms et noms compris, sans les remplacer par un "
-                   "mot proche plus courant ; si un passage est inaudible, ne l'invente pas. "
-                   "Mots fréquents : inscription, m'inscrire, rendez-vous, mission, intérim, "
-                   "sûreté aéroportuaire, soins infirmiers, conduite poids lourd, bus, badge, "
-                   "diplômes, Samy.")
+# Pas de liste de mots de l'agence : elle tirait la transcription vers ces mots
+# dès qu'on parlait d'autre chose (« je veux aller à la tour Eiffel » →
+# « elle a tous les peines » avec la liste, « elle a la tourette » sans —
+# essai du 2026-11-19).
+_VOCAB_IINTERIM = ("Conversation en français à l'accueil d'une agence d'intérim. Transcris "
+                   "fidèlement ce que dit le visiteur, prénoms et noms compris ; si un passage "
+                   "est inaudible, ne l'invente pas.")
 
 
 def transcription_config(derniere_phrase_robot: str = "") -> dict:
