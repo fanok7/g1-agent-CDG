@@ -756,8 +756,9 @@ async def receive_events_loop(ws):
                 globals()['_turn_retried'] = 0
                 if _lang:
                     globals()['_turn_user_lang'] = _lang
-                if _lang and not TRANSLATE_MODE:
-                    # Accueil classique : l'interface suit la langue parlée.
+                if _lang and not TRANSLATE_MODE and _config.ROBOT_MODE != "iinterim":
+                    # Accueil classique : l'interface suit la langue parlée
+                    # (pas en I-Interim, qui reste toujours en français).
                     push_lang_user(_lang)
                     # Le modèle s'accroche parfois à la langue précédente : on lui
                     # force la bascule par une instruction interne (sans déclencher
