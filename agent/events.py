@@ -321,15 +321,15 @@ def _turn_reminders() -> str:
 
 
 # ── Enregistrement de diagnostic (G1_MIC_DEBUG=1) ─────────────────────────────
-# Écrit dans /tmp/g1_mic_debug.wav l'audio EXACT envoyé à OpenAI (après seuil et
+# Écrit dans ~/g1_mic_debug.wav (hors /tmp : survit à un redémarrage) l'audio EXACT envoyé à OpenAI (après seuil et
 # pré-roll), 10 min max, écrasé à chaque lancement. Désactivé par défaut :
 # c'est un enregistrement des visiteurs, à réserver aux essais.
 _DEBUG_WAV = None
 if os.environ.get('G1_MIC_DEBUG') == '1':
     import wave as _wave
-    _DEBUG_WAV = _wave.open('/tmp/g1_mic_debug.wav', 'wb')
+    _DEBUG_WAV = _wave.open(os.path.expanduser('~/g1_mic_debug.wav'), 'wb')
     _DEBUG_WAV.setnchannels(1); _DEBUG_WAV.setsampwidth(2); _DEBUG_WAV.setframerate(24000)
-    print('[MICRO] Diagnostic : audio envoyé enregistré dans /tmp/g1_mic_debug.wav')
+    print('[MICRO] Diagnostic : audio envoyé enregistré dans ~/g1_mic_debug.wav')
 _debug_frames = 0
 
 
