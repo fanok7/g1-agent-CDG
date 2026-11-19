@@ -147,6 +147,21 @@ def _play_usb(pcm_24k: bytes) -> None:
     time.sleep(ECHO_GUARD_S)   # l'écho arrive encore ~1 s après (mesuré) : micro coupé
 
 
+def stream_voice(pcm_24k: bytes) -> None:
+    """Lecture en flux : ajoute un morceau de la voix (delta OpenAI) dès qu'il
+    arrive, au lieu d'attendre la réponse entière (gain 1-3 s par réponse)."""
+    usb_write('voix', np.frombuffer(pcm_24k, dtype=np.int16), 24000)
+
+
+def wait_voice_done(total_s: float) -> None:
+    """Attend la fin de la voix mise en flux, puis la garde anti-écho."""
+    mixer = _get_usb_mixer()
+    fin = time.time() + total_s + 2.0
+    while mixer is not None and mixer.pending('voix') > 0 and time.time() < fin and mixer.alive():
+        time.sleep(0.02)
+    time.sleep(ECHO_GUARD_S)
+
+
 def stop_audio() -> None:
     """Coupe la voix en cours, quelle que soit la sortie."""
     usb_clear('voix')

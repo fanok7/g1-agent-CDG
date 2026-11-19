@@ -3,7 +3,8 @@ import collections
 import json, base64, asyncio, os, time, threading, re
 import sounddevice as sd
 import numpy as np
-from robot.audio import play_audio, find_microphone, reset_audio
+from robot.audio import (play_audio, find_microphone, reset_audio, usb_available,
+                         stream_voice, wait_voice_done, usb_clear)
 from robot.hardware import get_audio_client
 from robot.led_manager import led
 from robot.gestures import execute_gesture
@@ -295,6 +296,10 @@ _OUI = re.compile(r"\b(oui|ouais|d'accord|ok|okay|vas-y|allez-y|volontiers|bien 
                   r"je veux bien|avec plaisir|s'il vous pla[iî]t|exactement|c'est [cç]a|parfait)\b", re.I)
 
 
+_ASKS_KNOWN = re.compile(r"\b(tu|vous) (me|nous) (connai|reconnai)|qui (suis-je|je suis)|"
+                         r"tu sais qui (je suis|c'est)|tu te souviens de moi", re.I)
+
+
 def _consent_given(args: dict) -> bool:
     """SMS à Samy : il faut un oui dans la DERNIÈRE phrase du visiteur. Exception :
     le flux badge (accord implicite, voir le prompt)."""
@@ -571,6 +576,7 @@ async def receive_events_loop(ws):
     responding     = False
     rps_go_pending = False
     _audio_playing = False   # True pendant que play_audio tourne dans l'executor
+    streamed = False         # la réponse en cours est déjà lue en flux (Anker)
     globals()['_resp_active'] = False   # nouvelle connexion : aucune réponse en cours
     choix_appele   = False   # True si proposer_choix a été appelé pendant ce tour
 
@@ -663,6 +669,14 @@ async def receive_events_loop(ws):
                 await _maybe_wake_dormant_tools(ws, transcript)
             if transcript:
                 globals()['_body_state_turn'] = not TRANSLATE_MODE and _asks_body_state(transcript)
+            if transcript and not TRANSLATE_MODE and _ASKS_KNOWN.search(transcript):
+                # « Tu me connais ? » : le modèle répondait « non » de mémoire alors
+                # que la personne était reconnue — il doit regarder.
+                await _inject_user_message(ws, (
+                    "[SYSTÈME — instruction interne, n'y réponds pas] On te demande si tu "
+                    "reconnais la personne : appelle d'abord identifier_personne et réponds "
+                    "d'après son résultat, jamais de mémoire. Reconnue → dis son prénom (et ne "
+                    "propose pas de photo) ; inconnue → dis-le et propose la photo."), respond=False)
             if transcript and not TRANSLATE_MODE and _asks_body_state(transcript):
                 # Le modèle répond souvent "tout va bien" de mémoire sans vérifier
                 # ses capteurs — on le force à appeler etat_de_mon_corps.
@@ -724,7 +738,14 @@ async def receive_events_loop(ws):
                     f"réponds à CE texte ; l'audio a pu être mal entendu.]"))
 
         elif t == 'response.output_audio.delta':
-            audio_buf.extend(base64.b64decode(e['delta']))
+            _delta = base64.b64decode(e['delta'])
+            audio_buf.extend(_delta)
+            # Lecture en flux sur l'Anker (hors interprète, qui peut regénérer, et
+            # hors appel/réponse à jeter) : le robot parle dès le 1er morceau.
+            if (not TRANSLATE_MODE and not _drop_resp and usb_available()
+                    and not os.path.exists(_AI_PAUSED_FLAG)):
+                stream_voice(_delta)
+                streamed = True
             if not responding:
                 _vprint('[G1] Parle...')
                 _set_responding(True)
@@ -791,12 +812,24 @@ async def receive_events_loop(ws):
 
         elif t == 'response.output_audio.done':
             if os.path.exists(_AI_PAUSED_FLAG) or _drop_resp:
+                usb_clear('voix')
+                streamed = False
                 # Appel d'assistance en cours : on jette la réponse au lieu de la
                 # jouer — l'humain parle, l'IA reste muette.
                 audio_buf.clear()
                 text_buf = ''
                 responding = False
                 _set_responding(False)
+                continue
+            if audio_buf and text_buf.strip().strip('.…') == '':
+                # Le modèle a choisi de se taire (« … » : phrase pas pour lui).
+                usb_clear('voix')
+                streamed = False
+                audio_buf.clear()
+                text_buf = ''
+                responding = False
+                _set_responding(False)
+                _vprint('[G1] (silence : phrase non adressée)')
                 continue
             if audio_buf:
                 print(f'[G1] {text_buf}')
@@ -884,7 +917,11 @@ async def receive_events_loop(ws):
                 # _audio_playing positionné AVANT l'await : response.done peut
                 # arriver pendant la lecture et ne touchera pas le flag.
                 _audio_playing = True
-                await loop.run_in_executor(None, play_audio, pcm)
+                if streamed:          # déjà en lecture : on attend juste la fin
+                    await loop.run_in_executor(None, wait_voice_done, len(pcm) / 2 / 24000)
+                    streamed = False
+                else:
+                    await loop.run_in_executor(None, play_audio, pcm)
                 _audio_playing = False
                 send_emotion("content")
                 led.ecoute()
@@ -1316,7 +1353,8 @@ async def face_greeting_loop(ws):
                 if _config.ROBOT_MODE == "iinterim":
                     _known_instr = (
                         f'[SYSTÈME] {name} est devant toi, déjà reconnu (n\'appelle pas identifier_personne, '
-                        f'ne parle pas de caméra). Salue {name} par son prénom et '
+                        f'ne parle pas de caméra). Salue {name} par son prénom, présente-toi en '
+                        f'quelques mots (le robot d\'accueil d\'I-Interim) et '
                         f'demande-lui comment ça va aujourd\'hui. C\'est ton SEUL bonjour pour '
                         f'{name} : retiens son prénom pour la suite, ne le resalue plus. '
                         f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
@@ -1387,8 +1425,8 @@ async def face_greeting_loop(ws):
                 if _config.ROBOT_MODE == "iinterim":
                     _unknown_instr = (
                         '[SYSTÈME] Une nouvelle personne inconnue est devant toi (n\'appelle aucun tool, '
-                        'ne parle pas de caméra). Dis-lui bonjour chaleureusement, puis '
-                        'pose la question d\'accueil prévue (rendez-vous, inscription ou mission). '
+                        'ne parle pas de caméra). Dis-lui bonjour chaleureusement en te présentant '
+                        '(le robot d\'accueil d\'I-Interim), puis pose la question d\'accueil prévue (rendez-vous, inscription ou mission). '
                         'Cette personne n\'est pas reconnue : une fois son prénom connu, propose '
                         '« Je peux vous prendre en photo pour vous reconnaître la prochaine fois ? » '
                         'et, seulement sur un oui, appelle enregistrer_visage.'
