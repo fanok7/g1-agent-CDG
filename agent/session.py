@@ -102,7 +102,10 @@ async def connect():
                         **({'prompt': "Conversation en français dans une agence d'intérim. "
                                       "Transcris fidèlement les prénoms et noms de famille "
                                       "français ou étrangers prononcés par le visiteur, sans "
-                                      "les remplacer par un mot proche plus courant."}
+                                      "les remplacer par un mot proche plus courant. Mots fréquents : "
+                                      "inscription, m'inscrire, je voudrais m'inscrire, rendez-vous, "
+                                      "mission, intérim, sûreté aéroportuaire, soins infirmiers, "
+                                      "conduite poids lourd, bus, badge, diplômes, Samy."}
                            if ROBOT_MODE == 'iinterim' else {}),
                     },
                     'turn_detection': {
