@@ -1288,28 +1288,19 @@ async def face_greeting_loop(ws):
             continue
 
         now = time.time()
+        faces = state.get('faces', [])
         if now - max(_last_voice_activity, _last_conversation_end) < _GREET_SKIP_IF_TALKED_S:
-            # Quelqu'un parle déjà au robot : pas de « bonjour » de plus, mais on
-            # retient les visages présents pour ne pas les saluer plus tard.
-            for face in state.get('faces', []):
-                if face.get('name', 'Inconnu') != 'Inconnu':
-                    if face['name'] not in _greeted_known:
-                        # Pas de bonjour en pleine conversation, mais le modèle
-                        # doit connaître le prénom de la personne reconnue.
-                        await _inject_user_message(ws, (
-                            f"[SYSTÈME — note interne, n'y réponds pas] La personne qui te parle "
-                            f"est reconnue : {face['name']} (si on te demande si tu la reconnais : oui). Appelle-la par son prénom ; si tu as "
-                            f"besoin de son nom, demande « Vous êtes bien {face['name']} ? » puis "
-                            f"son nom de famille."), respond=False)
-                        print(f"[FACE] {face['name']} reconnu en conversation → prénom transmis")
-                        _recent_user_texts.append(face['name'])   # nom fiable pour signaler_visiteur
-                    _greeted_known.setdefault(face['name'], now)
-                elif face.get('embedding'):
+            # Conversation en cours : pas de bonjour aux INCONNUS (on mémorise leur
+            # empreinte pour ne pas les saluer plus tard). Une personne CONNUE vue
+            # pour la 1re fois de la session est quand même saluée par son prénom
+            # (demande du 2026-11-19) : on ne garde qu'elles pour la suite.
+            for face in faces:
+                if face.get('name', 'Inconnu') == 'Inconnu' and face.get('embedding'):
                     _greeted_unknowns.append((np.array(face['embedding'], dtype=np.float32), now))
             del _greeted_unknowns[:-50]      # borne la mémoire
-            continue
+            faces = [f for f in faces if f.get('name', 'Inconnu') != 'Inconnu']
 
-        for face in state.get('faces', []):
+        for face in faces:
             name = face.get('name', 'Inconnu')
 
             # ── Personne connue ───────────────────────────────────────────────
@@ -1329,7 +1320,7 @@ async def face_greeting_loop(ws):
                         f'demande-lui comment ça va aujourd\'hui. C\'est ton SEUL bonjour pour '
                         f'{name} : retiens son prénom pour la suite, ne le resalue plus. '
                         f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
-                        f'Quand tu as besoin de son nom, ne redemande pas le prénom : « Vous êtes bien {name} ? » puis son nom de famille.'
+                        f'Ne lui demande JAMAIS son nom : utilise {name} partout où le nom est demandé (recherche de rendez-vous, prévenir Samy…).'
                     )
                 else:
                     _known_instr = (
@@ -1339,7 +1330,7 @@ async def face_greeting_loop(ws):
                         f'parler ou te poser une question. C\'est ton SEUL bonjour pour {name} : '
                         f'retiens son prénom pour la suite, ne le resalue plus. '
                         f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
-                        f'Quand tu as besoin de son nom, ne redemande pas le prénom : « Vous êtes bien {name} ? » puis son nom de famille.'
+                        f'Ne lui demande JAMAIS son nom : utilise {name} partout où le nom est demandé (recherche de rendez-vous, prévenir Samy…).'
                     )
                 await _inject_user_message(ws, _known_instr)
                 await asyncio.sleep(5)
@@ -1397,7 +1388,10 @@ async def face_greeting_loop(ws):
                     _unknown_instr = (
                         '[SYSTÈME] Une nouvelle personne inconnue est devant toi (n\'appelle aucun tool, '
                         'ne parle pas de caméra). Dis-lui bonjour chaleureusement, puis '
-                        'pose la question d\'accueil prévue (rendez-vous, inscription ou mission).'
+                        'pose la question d\'accueil prévue (rendez-vous, inscription ou mission). '
+                        'Cette personne n\'est pas reconnue : une fois son prénom connu, propose '
+                        '« Je peux vous prendre en photo pour vous reconnaître la prochaine fois ? » '
+                        'et, seulement sur un oui, appelle enregistrer_visage.'
                     )
                 else:
                     _unknown_instr = (

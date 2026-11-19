@@ -128,7 +128,7 @@ PAUSE_FILE    = ipc.VISION_PAUSE_FLAG  # créé par le jeu RPS → libérer /dev
 # robot = visage de 123 px (reconnu, score 0,58) ; personnes au fond ≈ 20 px.
 # 110 = référence − ~10 % de marge. L'ancien 200 imposait d'être à moins d'1 m :
 # les gens à distance normale n'étaient jamais reconnus ni salués par leur nom.
-MIN_FACE_HEIGHT_PX = 110
+MIN_FACE_HEIGHT_PX = 90   # 110 jusqu'au 2026-11-19 : coupait un visiteur à un pas de plus
 
 # ── InsightFace (GPU si disponible, sinon CPU) ────────────────────────────────
 import onnxruntime as _ort
@@ -224,6 +224,34 @@ def load_photos(photos_dir: str) -> None:
 
 
 load_photos(PHOTOS_DIR)
+
+
+def _photos_signature() -> tuple:
+    try:
+        return tuple(sorted((f, os.path.getmtime(os.path.join(PHOTOS_DIR, f)))
+                            for f in os.listdir(PHOTOS_DIR)))
+    except OSError:
+        return ()
+
+
+_photos_sig = _photos_signature()
+_photos_checked = 0.0
+
+
+def _reload_photos_if_changed() -> None:
+    """Recharge la base si le dossier photos a changé (visage enrôlé par le
+    robot via enregistrer_visage, ou photo ajoutée à la main) — sans redémarrage."""
+    global _photos_sig, _photos_checked
+    if time.time() - _photos_checked < 5:
+        return
+    _photos_checked = time.time()
+    sig = _photos_signature()
+    if sig == _photos_sig:
+        return
+    _photos_sig = sig
+    known_names.clear()
+    known_embeddings.clear()
+    load_photos(PHOTOS_DIR)
 
 
 def identify(embedding: np.ndarray) -> tuple:
@@ -465,6 +493,7 @@ def detection_loop() -> None:
             time.sleep(0.01)
             continue
 
+        _reload_photos_if_changed()
         faces = face_app.get(frame)
         found = []
 

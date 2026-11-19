@@ -128,6 +128,7 @@ else:
     import tools.assistance_tool   # noqa: F401 — appeler_assistance (alerte n8n + salon Jitsi + sourdine IA)
     import tools.body_state_tool   # noqa: F401 — etat_de_mon_corps (proprioception : rt/lowstate)
     import tools.visitor_notify_tool  # noqa: F401 — signaler_visiteur (SMS à Samy)
+    import tools.face_enroll_tool  # noqa: F401 — enregistrer_visage (photo d'un inconnu, avec accord)
 from tools.screenshot_tool import SCREENSHOT_DIR
 from agent.text_input import input_queue as _text_input_queue
 
