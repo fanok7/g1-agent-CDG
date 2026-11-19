@@ -300,6 +300,25 @@ _ASKS_KNOWN = re.compile(r"\b(tu|vous) (me|nous) (connai|reconnai)|qui (suis-je|
                          r"tu sais qui (je suis|c'est)|tu te souviens de moi", re.I)
 
 
+# Rappels joints à CHAQUE phrase transmise au modèle : le modèle « mini » oublie
+# les consignes générales du prompt (essai du 2026-11-19 : question d'accueil
+# reposée 14 fois en 3 min, nom demandé à Anne pourtant reconnue).
+_accueil_asked_at = 0.0
+_known_here = (None, 0.0)      # (prénom, heure) du dernier visage connu salué
+
+
+def _turn_reminders() -> str:
+    now, out = time.time(), []
+    name, t = _known_here
+    if name and now - t < 300 and _config.ROBOT_MODE == "iinterim":
+        out.append(f"La personne devant toi est {name}, reconnue : ne lui demande PAS son nom ; là où il faut un nom (chercher_rdv_personne, signaler_visiteur), utilise directement « {name} ».")
+    if now - _accueil_asked_at < 300 and _config.ROBOT_MODE == "iinterim":
+        out.append("Tu as DÉJÀ posé la question rendez-vous / inscription / mission : ne la repose pas. "
+                   "Si cette phrase ne t'est pas adressée ou n'a pas de sens pour l'accueil, réponds uniquement « … ». "
+                   "Un prénom entendu dans une conversation n'est pas un nouveau visiteur.")
+    return (" [Rappel : " + " ".join(out) + "]") if out else ""
+
+
 def _consent_given(args: dict) -> bool:
     """SMS à Samy : il faut un oui dans la DERNIÈRE phrase du visiteur. Exception :
     le flux badge (accord implicite, voir le prompt)."""
@@ -744,7 +763,7 @@ async def receive_events_loop(ws):
                 # donc à False (agent/session.py) et la réponse part d'ici.
                 await _inject_user_message(ws, (
                     f"[Transcription fiable de ce que le visiteur vient de dire : « {transcript} » — "
-                    f"réponds à CE texte ; l'audio a pu être mal entendu.]"))
+                    f"réponds à CE texte ; l'audio a pu être mal entendu.]" + _turn_reminders()))
 
         elif t == 'response.output_audio.delta':
             _delta = base64.b64decode(e['delta'])
@@ -842,6 +861,9 @@ async def receive_events_loop(ws):
                 continue
             if audio_buf:
                 print(f'[G1] {text_buf}')
+                _low = text_buf.lower()
+                if 'rendez-vous' in _low and 'inscription' in _low and 'mission' in _low:
+                    globals()['_accueil_asked_at'] = time.time()
                 # Télémétrie : la question du visiteur est enregistrée MAINTENANT
                 # (fin de réponse) pour disposer de la latence réelle et de
                 # is_fallback. best-effort — n'interrompt jamais la conversation.
@@ -1120,7 +1142,8 @@ async def text_input_loop(ws):
         # la réponse n'est pas encore créée : pas besoin d'annuler/relancer.
         await _maybe_wake_dormant_tools(ws, text)
         # Interprète : même déclenchement que pour la voix (traduction fr↔zh).
-        await _inject_user_message(ws, text, respond=not TRANSLATE_MODE)
+        await _inject_user_message(ws, text + ('' if TRANSLATE_MODE else _turn_reminders()),
+                                   respond=not TRANSLATE_MODE)
         if TRANSLATE_MODE:
             await _interpreter_response(ws, text)
 
@@ -1358,6 +1381,7 @@ async def face_greeting_loop(ws):
                 threading.Timer(4.0, led.clear_vision).start()
                 print(f'[FACE] Personne reconnue : {name} → salutation')
                 _recent_user_texts.append(name)   # nom fiable pour signaler_visiteur
+                globals()['_known_here'] = (name, time.time())
                 _greet_now()
                 if _config.ROBOT_MODE == "iinterim":
                     _known_instr = (
