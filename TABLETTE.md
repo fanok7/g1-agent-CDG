@@ -432,3 +432,16 @@ curl -s localhost:8000/ping      # main.py vivant
 
 Le tunnel USB (`adb-reverse-tablet`) reste installé : en dépannage, rebrancher le câble et
 remettre la Start URL sur `http://localhost:8000` suffit à revenir à l'ancien mode.
+
+### Après un redémarrage du robot (ou de la tablette)
+
+**Android ne relance jamais seul la connexion Bluetooth « Accès Internet ».** Il le fait pour
+un casque audio, pas pour ce profil. Et il refuse qu'un robot l'initie de son côté (testé
+le 2026-11-19 : `bnep_data_ind: unknown CID` dans le logcat). Après chaque redémarrage, il
+faut donc **toucher `G1-Robot`** dans Paramètres → Bluetooth de la tablette, puis revenir à
+Fully Kiosk.
+
+**Pont `pan0` : STP désactivé** (`nmcli con modify pan0 bridge.stp no bridge.forward-delay 0`,
+le 2026-11-19, sauvegarde `/root/pan0.nmconnection.bak-2026-11-19`). Avec le STP, chaque
+nouvelle connexion restait bloquée ~30 s avant de laisser passer le trafic. La tablette
+abandonnait sa demande DHCP au bout de 18 s (« IP provisioning error ») et restait sans adresse.

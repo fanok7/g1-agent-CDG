@@ -783,7 +783,13 @@ async def receive_events_loop(ws):
             # d'entrée. L'interface tablette reste en français (équipe locale).
             if TRANSLATE_MODE and transcript:
                 await _interpreter_response(ws, transcript)
-            elif transcript and not _resp_active:
+            elif transcript and (_resp_active or _calls or _results or _queued):
+                # Une réponse ou un tool est en cours : la phrase est ajoutée à la
+                # conversation sans response.create (sinon « conversation_already_has_
+                # active_response ») — la prochaine réponse (après le tool) la verra.
+                await _inject_user_message(ws, f"[Le visiteur a dit pendant ta réponse : « {transcript} »]",
+                                           respond=False)
+            elif transcript:
                 # Le modèle répond au TEXTE transcrit (gpt-transcribe), pas à sa
                 # propre écoute de l'audio : essai du 2026-11-18, la transcription
                 # avait « m'inscrire à l'agence » et le modèle, qui écoutait l'audio,

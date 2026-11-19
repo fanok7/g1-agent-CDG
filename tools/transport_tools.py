@@ -1,10 +1,12 @@
 """Transport Île-de-France — geroTransport API v2."""
 
 import json
+import re
 from datetime import datetime
 
 import httpx
 import pytz
+import config
 from tools.registry import register
 
 _PARIS = pytz.timezone("Europe/Paris")
@@ -40,10 +42,25 @@ def prochains_departs_arret(stop: str) -> str:
         return json.dumps({"error": str(e)})
 
 
+# Départ vague (« l'agence », « ici », rien) : l'API le géocodait au hasard — le
+# même trajet vers la tour Eiffel donnait 18, 48 ou 75 min selon la formulation
+# (essai du 2026-11-19). On le remplace par l'endroit où se trouve le robot.
+_ICI = re.compile(r"^\s*$|agence|\bici\b|robot|i-?interim|ma position|votre position|"
+                  r"o[uù] (je suis|vous [eê]tes|tu es)|terminal|a[ée]roport|\bcdg\b", re.I)
+
+
+def _depart(from_name: str) -> str:
+    if not _ICI.search(from_name or ""):
+        return from_name
+    if config.ROBOT_MODE == "cdg":
+        return f"Aéroport Charles de Gaulle Terminal {config.CDG_TERMINAL[0]}"
+    return config.AGENCE_ADRESSE
+
+
 def calculer_itineraire(from_name: str, to_name: str) -> str:
     """Itinéraire en transport en commun entre deux lieux (noms libres)."""
     try:
-        return json.dumps(_get("/llm/journey", {"from_name": from_name, "to_name": to_name}), ensure_ascii=False)
+        return json.dumps(_get("/llm/journey", {"from_name": _depart(from_name), "to_name": to_name}), ensure_ascii=False)
     except Exception as e:
         return json.dumps({"error": str(e)})
 
@@ -67,7 +84,7 @@ def velib_a_proximite(name: str, limit: int = 3) -> str:
 def itineraire_velo(from_name: str, to_name: str) -> str:
     """Itinéraire vélo entre deux lieux (noms libres, via Géovelo)."""
     try:
-        return json.dumps(_post("/transport/bike/search", {"from_name": from_name, "to_name": to_name}), ensure_ascii=False)
+        return json.dumps(_post("/transport/bike/search", {"from_name": _depart(from_name), "to_name": to_name}), ensure_ascii=False)
     except Exception as e:
         return json.dumps({"error": str(e)})
 
