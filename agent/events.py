@@ -305,7 +305,20 @@ _ASKS_KNOWN = re.compile(r"\b(tu|vous) (me|nous) (connai|reconnai)|qui (suis-je|
 # reposée 14 fois en 3 min, nom demandé à Anne pourtant reconnue).
 _accueil_asked_at = 0.0
 _filieres_asked_at = 0.0     # dernière fois que le robot a énuméré les 3 filières
-_known_here = (None, 0.0)      # (prénom, heure) du dernier visage connu salué
+
+
+def _visible_faces():
+    """(prénoms connus, nombre d'inconnus) visibles en ce moment (état < 3 s)."""
+    try:
+        with open(_FACE_STATE_FILE) as f:
+            st = json.load(f)
+        if time.time() - st.get('ts', 0) > 3:
+            return [], 0
+        faces = st.get('faces', [])
+        connus = sorted({x['name'] for x in faces if x.get('name', 'Inconnu') != 'Inconnu'})
+        return connus, sum(1 for x in faces if x.get('name', 'Inconnu') == 'Inconnu')
+    except (OSError, ValueError):
+        return [], 0
 
 
 def _turn_reminders() -> str:
@@ -319,9 +332,17 @@ def _turn_reminders() -> str:
                    "« sécurité aéroport » → Sûreté aéroportuaire ; « poids », « chauffeur », « bus » → "
                    "Conduite Poids Lourd ou bus). Confirme-la, puis enchaîne sur l'étape suivante de l'arbre "
                    "(diplômes à jour ? puis nom et prénom, puis prévenir Samy) — ne saute aucune étape.")
-    name, t = _known_here
-    if name and now - t < 300 and _config.ROBOT_MODE == "iinterim":
+    # Qui est devant la caméra MAINTENANT (et non le dernier salué : le prénom
+    # restait collé 5 min et Nael se faisait appeler Guillaume — 2026-11-19).
+    connus, inconnus = _visible_faces()
+    if len(connus) + inconnus > 1:
+        out.append("Plusieurs personnes sont devant toi" + (f" (dont {', '.join(connus)})" if connus else "")
+                   + " : ne suppose pas qui parle, n'utilise un prénom que si la personne s'identifie.")
+    elif connus and _config.ROBOT_MODE == "iinterim":
+        name = connus[0]
         out.append(f"La personne devant toi est {name}, reconnue : ne lui demande PAS son nom ; là où il faut un nom (chercher_rdv_personne, signaler_visiteur), utilise directement « {name} ».")
+    elif inconnus:
+        out.append("La personne devant toi n'est pas reconnue : n'utilise aucun prénom qu'elle ne t'a pas donné.")
     if now - _accueil_asked_at < 300 and _config.ROBOT_MODE == "iinterim":
         out.append("Tu as DÉJÀ posé la question rendez-vous / inscription / mission : ne la repose pas. "
                    "Si cette phrase est clairement dite à quelqu'un d'autre (conversation entre visiteurs), réponds uniquement « … » ; "
@@ -1431,7 +1452,6 @@ async def face_greeting_loop(ws):
                 threading.Timer(4.0, led.clear_vision).start()
                 print(f'[FACE] Personne reconnue : {name} → salutation')
                 _recent_user_texts.append(name)   # nom fiable pour signaler_visiteur
-                globals()['_known_here'] = (name, time.time())
                 _greet_now()
                 if _config.ROBOT_MODE == "iinterim":
                     _known_instr = (
@@ -1439,7 +1459,7 @@ async def face_greeting_loop(ws):
                         f'ne parle pas de caméra). Salue {name} par son prénom, présente-toi en '
                         f'quelques mots (le robot d\'accueil d\'I-Interim) et '
                         f'demande-lui comment ça va aujourd\'hui. C\'est ton SEUL bonjour pour '
-                        f'{name} : retiens son prénom pour la suite, ne le resalue plus. '
+                        f'{name} : ne le resalue plus (d\'autres personnes peuvent te parler ensuite : les rappels te disent qui est devant toi). '
                         f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
                         f'Ne lui demande JAMAIS son nom : utilise {name} partout où le nom est demandé (recherche de rendez-vous, prévenir Samy…).'
                     )
@@ -1449,7 +1469,7 @@ async def face_greeting_loop(ws):
                         f'ne parle pas de caméra). Salue {name} '
                         f'chaleureusement par son prénom, puis invite clairement {name} à te '
                         f'parler ou te poser une question. C\'est ton SEUL bonjour pour {name} : '
-                        f'retiens son prénom pour la suite, ne le resalue plus. '
+                        f'ne le resalue plus (d\'autres personnes peuvent te parler ensuite : les rappels te disent qui est devant toi). '
                         f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
                         f'Ne lui demande JAMAIS son nom : utilise {name} partout où le nom est demandé (recherche de rendez-vous, prévenir Samy…).'
                     )
