@@ -1399,17 +1399,10 @@ async def face_greeting_loop(ws):
             continue
 
         now = time.time()
+        # Tout le monde est salué à son 1er passage — connus par leur prénom ET
+        # inconnus, même en pleine conversation (demande du 2026-11-19). Chacun
+        # une seule fois (GREET_MEMORY_S), inconnus dédupliqués par empreinte.
         faces = state.get('faces', [])
-        if now - max(_last_voice_activity, _last_conversation_end) < _GREET_SKIP_IF_TALKED_S:
-            # Conversation en cours : pas de bonjour aux INCONNUS (on mémorise leur
-            # empreinte pour ne pas les saluer plus tard). Une personne CONNUE vue
-            # pour la 1re fois de la session est quand même saluée par son prénom
-            # (demande du 2026-11-19) : on ne garde qu'elles pour la suite.
-            for face in faces:
-                if face.get('name', 'Inconnu') == 'Inconnu' and face.get('embedding'):
-                    _greeted_unknowns.append((np.array(face['embedding'], dtype=np.float32), now))
-            del _greeted_unknowns[:-50]      # borne la mémoire
-            faces = [f for f in faces if f.get('name', 'Inconnu') != 'Inconnu']
 
         for face in faces:
             name = face.get('name', 'Inconnu')
