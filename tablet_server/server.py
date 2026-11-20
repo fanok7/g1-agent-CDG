@@ -533,6 +533,28 @@ def push_lang_user(code):
     _broadcast({"lang_user": code})
 
 
+def push_session_reset(chat=None):
+    """Changement de visiteur (agent/events.py, mémoire des visiteurs) : écran
+    remis à l'accueil, puis réaffichage des derniers échanges du visiteur qui
+    revient (`chat` = [{role, text}], vide pour un nouveau visiteur).
+    Contrairement à /reset, l'attente de Samy (_visitor_waiting) est conservée :
+    le visiteur qui attend peut être simplement sorti du champ de la caméra."""
+    global _current_state, _current_choices, _pending_confirm
+    if _chat_history:
+        try:
+            import analytics
+            analytics.log_transcript("session_end", list(_chat_history))
+        except Exception:
+            pass
+    _current_state = {"type": "idle"}
+    _current_choices = []
+    _pending_confirm = None
+    del _chat_history[:]
+    _broadcast({"session_reset": True})
+    for entry in chat or []:
+        push_chat(entry["role"], entry["text"])
+
+
 def push_chat(role, text):
     """Ajoute une bulle à la conversation affichée sur la tablette (rôle
     'user' ou 'assistant'). Appelée par agent/events.py avec exactement le

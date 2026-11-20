@@ -15,11 +15,13 @@ from tools.screenshot_tool import (send_image_email, FALL_RECIPIENT as _FALL_REC
 from agent.text_input import input_queue as _text_input_queue
 from agent.session import wake_tool_group, update_transcription_context
 import agent.speaker_verify as _speaker_verify
+import agent.visitors as _visitors   # mémoire des visiteurs (« faux reset »)
 import analytics as _analytics   # statistiques anonymes (questions, langues, zones)
 
 try:
     from tablet_server.server import (push_chat, push_status, push_choices, push_lang,
-                                       push_lang_user, push_assist_confirm)
+                                       push_lang_user, push_assist_confirm,
+                                       push_session_reset)
     _TABLET_AVAILABLE = True
 except Exception:
     _TABLET_AVAILABLE = False
@@ -304,6 +306,7 @@ _ASKS_KNOWN = re.compile(r"\b(tu|vous) (me|nous) (connai|reconnai)|qui (suis-je|
 # les consignes générales du prompt (essai du 2026-11-19 : question d'accueil
 # reposée 14 fois en 3 min, nom demandé à Anne pourtant reconnue).
 _accueil_asked_at = 0.0
+_identified = (None, 0.0)     # (prénom nom, heure) trouvé par chercher_interimaire
 _filieres_asked_at = 0.0     # dernière fois que le robot a énuméré les 3 filières
 
 
@@ -326,6 +329,10 @@ def _turn_reminders() -> str:
     if _config.ROBOT_MODE == "iinterim":
         out.append("Suis l'arbre d'accueil du prompt sans mélanger les branches (mission ≠ rendez-vous). "
                    "Ne conclus jamais « pas dans nos filières » sur un seul mot douteux : fais d'abord confirmer.")
+    qui, t_id = _identified
+    if qui and now - t_id < 600:
+        out.append(f"Visiteur identifié dans la base : {qui} (déjà inscrit). Ne redemande JAMAIS son nom ; "
+                   f"s'il n'a pas encore été prévenu, propose de prévenir Samy.")
     if _config.ROBOT_MODE == "iinterim" and now - _filieres_asked_at < 120:
         out.append("Tu viens de proposer les filières : un mot qui ressemble à l'une d'elles est cette "
                    "filière (« fermier », « infirmière », « en fermier » → Soins infirmiers ; « sûr », "
@@ -672,6 +679,10 @@ async def receive_events_loop(ws):
     _results = []   # [(call_id, name, result)]               — prêts, batch courant
     _queued  = []   # [(call_id, name, result)]               — différés (robot parlait)
 
+    # Nouvelle connexion OpenAI = conversation vide : aucun visiteur n'y est
+    # chargé, face_greeting_loop rechargera la fiche de celui qui est devant.
+    _visitors.on_new_session()
+
     # Statut "écoute" poussé dès la connexion — sans ça, rien n'indique au
     # visiteur que le robot écoute avant la toute première réponse complète,
     # ce qui pousse à répéter sa phrase (et confond le VAD sémantique en
@@ -733,6 +744,7 @@ async def receive_events_loop(ws):
                 continue
             if transcript:
                 _recent_user_texts.append(transcript)
+                _visitors.log('visiteur', transcript)
                 # Ferme le micro DÈS la transcription, pas seulement au premier delta
                 # audio (_set_responding(True) plus bas, idempotent) : entre la fin de
                 # la transcription et le début de la réponse (1-3s de "réflexion"), le
@@ -935,6 +947,7 @@ async def receive_events_loop(ws):
                 continue
             if audio_buf:
                 print(f'[G1] {text_buf}')
+                _visitors.log('robot', text_buf)
                 if not TRANSLATE_MODE:
                     try:
                         await update_transcription_context(ws, text_buf.strip())
@@ -1135,11 +1148,23 @@ async def receive_events_loop(ws):
                 print(f'[TOOL] Erreur : {ex}')
                 result = str(ex)
                 _tool_status = "error"
+            if name == 'chercher_interimaire' and str(result).startswith('Inscrit : '):
+                _qui = str(result)[len('Inscrit : '):].split(',')[0].strip()
+                globals()['_identified'] = (_qui, time.time())
+                _recent_user_texts.append(_qui)     # nom vérifié : valable pour signaler_visiteur
             # Statistique : service sollicité + statut (ok/error). best-effort.
             try:
                 _analytics.log_tool(name, _tool_status)
             except Exception:
                 pass
+            # Mémoire du visiteur : les outils qui font avancer son dossier
+            # (rendez-vous trouvé, SMS à Samy…) — pas les outils d'affichage.
+            if name not in _VISITOR_LOG_SKIP:
+                try:
+                    _a = json.dumps(locals().get('args') or {}, ensure_ascii=False)[:150]
+                    _visitors.log('outil', f"{name} {_a} → {str(result)[:250]}")
+                except Exception:
+                    pass
             # Accumulation pour le dataset de tours (log_turn, ci-dessous à la
             # fin de la réponse) — texte brut (args), best-effort.
             try:
@@ -1156,6 +1181,15 @@ async def receive_events_loop(ws):
                 _queued.append((cid, name, str(result)))
             else:
                 _results.append((cid, name, str(result)))
+
+        # Suivi des items de la conversation, pour pouvoir la vider au changement
+        # de visiteur (_switch_visitor). Noms GA et bêta de l'API acceptés.
+        elif t in ('conversation.item.added', 'conversation.item.created',
+                   'conversation.item.done'):
+            _visitors.note_item((e.get('item') or {}).get('id'))
+
+        elif t == 'conversation.item.deleted':
+            _visitors.forget_item(e.get('item_id'))
 
         elif t == 'error':
             print(f'[ERREUR] {e.get("error", {})}')
@@ -1218,6 +1252,7 @@ async def text_input_loop(ws):
 
         _vprint(f'[TEXTE] {text}')
         _recent_user_texts.append(text)
+        _visitors.log('visiteur', text)
         globals()['_last_user_text'] = text   # bouton « Oui » de la tablette = vrai oui (SMS)
         # Texte tapé (terminal/tablette) : mêmes réveils d'outils endormis que la
         # voix — sinon « mets du Daft Punk » tapé ne trouvait jamais Spotify. Ici
@@ -1387,6 +1422,94 @@ _greeted_known: dict = {}
 _greeted_unknowns: list = []
 
 
+# ── Changement de visiteur (« faux reset », agent/visitors.py) ───────────────
+# Outils qui ne font pas avancer le dossier du visiteur : pas notés dans sa fiche.
+_VISITOR_LOG_SKIP = {'proposer_choix', 'definir_langue_ecran', 'date_heure_actuelle'}
+
+
+def _already_greeted(vid) -> bool:
+    v = _visitors.get(vid) or {}
+    now = time.time()
+    if v.get('kind') == 'connu':
+        return now - _greeted_known.get(vid, 0.0) < _config.GREET_MEMORY_S
+    for s in v.get('samples', ()):
+        s = np.asarray(s, dtype=np.float32)
+        if any(float(np.dot(s, e)) > 0.4 and now - t < _config.GREET_MEMORY_S
+               for (e, t) in _greeted_unknowns):
+            return True
+    return False
+
+
+def _mark_greeted(vid) -> None:
+    v = _visitors.get(vid) or {}
+    if v.get('kind') == 'connu':
+        _greeted_known[vid] = time.time()
+    elif v.get('samples'):
+        _greeted_unknowns.append((np.asarray(v['samples'][0], dtype=np.float32), time.time()))
+
+
+async def _switch_visitor(ws, new_id) -> bool:
+    """Met de côté la conversation en cours et charge celle de `new_id` :
+    items supprimés de la conversation OpenAI (pas de reconnexion), état par
+    visiteur remis à zéro, écran tablette remis à l'accueil, puis, si la
+    personne a déjà une fiche, son échange est rechargé et le robot reprend.
+    False si le moment est mal choisi (le robot parle, appel en cours) :
+    face_greeting_loop réessaie à la seconde suivante."""
+    if os.path.exists(_RESPONDING_FLAG) or _resp_active or os.path.exists(_AI_PAUSED_FLAG):
+        return False
+    old_id = _visitors.active_id
+    items = _visitors.take_items()
+    for iid in items:
+        await ws.send(json.dumps({'type': 'conversation.item.delete', 'item_id': iid}))
+    _visitors.set_active(new_id)
+
+    # État propre au visiteur (noms entendus pour signaler_visiteur, étapes de
+    # l'accueil déjà faites…) : celui du nouveau, pas celui du précédent.
+    _recent_user_texts.clear()
+    _recent_user_texts.extend(_visitors.user_texts(new_id)[-15:])
+    deja_accueilli = any('rendez-vous' in h['t'].lower() and 'inscription' in h['t'].lower()
+                         for h in (_visitors.get(new_id) or {}).get('history', [])
+                         if h['r'] == 'robot')
+    globals().update(_accueil_asked_at=time.time() if deja_accueilli else 0.0,
+                     _filieres_asked_at=0.0, _last_user_text='',
+                     _assist_confirm_shown=False, _greeting_turn=False,
+                     _turn_tool_calls=[])
+    try:
+        await update_transcription_context(ws, _visitors.last_robot_text(new_id))
+    except Exception:
+        pass
+    if _TABLET_AVAILABLE:
+        try:
+            push_session_reset(_visitors.chat_for_tablet(new_id))
+        except Exception as ex:
+            print(f'[VISITEUR] Écran tablette non remis à zéro : {ex}')
+
+    memoire = _visitors.memory_message(new_id)
+    print(f"[VISITEUR] {_visitors.label(old_id) if old_id else 'aucun'} → "
+          f"{_visitors.label(new_id)} : "
+          f"{'échange rechargé' if memoire else 'nouvelle conversation'}"
+          f" ({len(items)} élément(s) de conversation mis de côté)")
+    if memoire:
+        _mark_greeted(new_id)            # pas de 2e bonjour par la salutation proactive
+        _greet_now()
+        await _inject_user_message(ws, memoire)
+    elif _already_greeted(new_id):
+        # Déjà salué (il était là, à côté du visiteur précédent) : pas de 2e bonjour.
+        await _inject_user_message(ws, (
+            "[SYSTÈME] La conversation précédente était avec quelqu'un d'autre et a été mise "
+            "de côté. Tu as déjà dit bonjour à la personne devant toi : demande-lui simplement, "
+            "en une phrase, ce que tu peux faire pour elle."))
+    else:
+        # Nouvelle personne : face_greeting_loop la salue tout de suite (la
+        # pause « après conversation » concernait la conversation mise de côté).
+        try:
+            with open(ipc.LAST_CONVERSATION_END, 'w') as f:
+                f.write('0')
+        except OSError:
+            pass
+    return True
+
+
 async def face_greeting_loop(ws):
     # confirmation : inconnu_id → (embedding accumulé, count)
     _pending_unknowns: dict = {}
@@ -1407,8 +1530,43 @@ async def face_greeting_loop(ws):
     else:
         await asyncio.sleep(5)
 
+    # Suivi de l'interlocuteur (mémoire des visiteurs, voir _switch_visitor) :
+    # le visiteur au premier plan = le plus grand visage (le plus proche).
+    _ABSENT_S = _config.VISITOR_SWITCH_ABSENT_S
+    _STABLE_S = _config.VISITOR_SWITCH_STABLE_S
+    cand_id, cand_since = None, 0.0
+    last_seen_active = 0.0
+
     while True:
         await asyncio.sleep(1)
+
+        try:
+            with open(_FACE_STATE_FILE) as f:
+                state = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            state = {}
+        now = time.time()
+        fresh = now - state.get('ts', 0) <= _FACE_STALE_SECS
+        faces = state.get('faces', []) if fresh else []
+
+        for face in faces:
+            face['_vid'] = _visitors.identify(face)
+        if _visitors.active_id in {f['_vid'] for f in faces}:
+            last_seen_active = now
+        main = max(faces, default=None,
+                   key=lambda f: (f.get('bbox', [0, 0, 0, 0])[2] - f.get('bbox', [0, 0, 0, 0])[0])
+                               * (f.get('bbox', [0, 0, 0, 0])[3] - f.get('bbox', [0, 0, 0, 0])[1]))
+        main_id = main.get('_vid') if main else None
+        if main_id != cand_id:
+            cand_id, cand_since = main_id, now
+        if (main_id and main_id != _visitors.active_id
+                and now - cand_since >= _STABLE_S and now - last_seen_active >= _ABSENT_S):
+            if await _switch_visitor(ws, main_id):
+                last_seen_active = now
+        # Le visiteur dont la conversation est chargée est-il encore là ? Si oui,
+        # une 2e personne peut être saluée dans SA conversation (accompagnant) ;
+        # sinon, on attend le changement de visiteur avant de saluer.
+        active_present = now - last_seen_active < _ABSENT_S
 
         # Bloquer si le robot parle ou réfléchit
         if os.path.exists(_RESPONDING_FLAG):
@@ -1425,23 +1583,19 @@ async def face_greeting_loop(ws):
         if time.time() - _last_conversation_end < INCONNU_COOLDOWN:
             continue
 
-        try:
-            with open(_FACE_STATE_FILE) as f:
-                state = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError):
-            continue
-
-        if time.time() - state.get('ts', 0) > _FACE_STALE_SECS:
+        if not fresh:
             continue
 
         now = time.time()
         # Tout le monde est salué à son 1er passage — connus par leur prénom ET
         # inconnus, même en pleine conversation (demande du 2026-11-19). Chacun
         # une seule fois (GREET_MEMORY_S), inconnus dédupliqués par empreinte.
-        faces = state.get('faces', [])
-
         for face in faces:
             name = face.get('name', 'Inconnu')
+            # Pas de bonjour dans la conversation d'un visiteur parti : on attend
+            # que _switch_visitor ait chargé celle de cette personne.
+            if face.get('_vid') != _visitors.active_id and not active_present:
+                continue
 
             # ── Personne connue ───────────────────────────────────────────────
             if name != 'Inconnu':

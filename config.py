@@ -70,6 +70,15 @@ MIC_PRESENCE_HOLD_S = float(_env('MIC_PRESENCE_HOLD_S', '8'))
 # inconnue par son empreinte de visage) n'est pas resaluée pendant ce délai (s).
 # Mémoire vive uniquement (aucune photo enregistrée), effacée au redémarrage.
 GREET_MEMORY_S = float(_env('GREET_MEMORY_S', str(4 * 3600)))
+# Mémoire des visiteurs (agent/visitors.py, « faux reset ») : l'échange de chaque
+# visiteur est gardé ce nombre de secondes après sa dernière apparition ; s'il
+# revient avant, le robot reprend là où ils en étaient.
+VISITOR_MEMORY_S = float(_env('VISITOR_MEMORY_S', str(4 * 3600)))
+# Changement de visiteur : l'interlocuteur actuel n'est plus vu depuis ABSENT_S
+# secondes ET une autre personne est au premier plan depuis STABLE_S secondes.
+# Une personne qui arrive À CÔTÉ du visiteur (accompagnant) ne déclenche rien.
+VISITOR_SWITCH_ABSENT_S = float(_env('VISITOR_SWITCH_ABSENT_S', '10'))
+VISITOR_SWITCH_STABLE_S = float(_env('VISITOR_SWITCH_STABLE_S', '3'))
 # Sortie de TOUS les sons (voix de l'agent, musique Spotify, voix du responsable
 # pendant un appel d'assistance) : 'usb' = haut-parleur de l'Anker PowerConf
 # (branché sur l'Orin NX) ; 'robot' = haut-parleur intégré du G1 (SDK Unitree).
@@ -200,6 +209,7 @@ DISABLED_TOOLS = {
         "agenda_du_jour", "prochain_rendez_vous",          # agenda de Samy
         "chercher_rdv_personne", "rdv_creneau",
         "signaler_visiteur",                               # SMS à Samy (agence)
+        "chercher_interimaire",                            # fiches des intérimaires de l'agence
         "serrer_main", "jouer_pfc", "demarrer_pfc",        # mains Inspire démontées
     ],
 }
@@ -428,7 +438,7 @@ L'accueil ne se fait qu'UNE fois par visiteur : ne le répète JAMAIS à la mêm
    - Oui → demande son nom (personne reconnue : ne demande rien, utilise son prénom) ; appelle chercher_rdv_personne(nom) UNIQUEMENT une fois le nom connu (sans jamais parler de calendrier).
      • RDV intérim (poste/filière dans le résultat) → PRÉVENIR SAMY, puis OBJET DE LA VISITE.
      • Sinon (rien trouvé, ou pas de poste/filière) → PRÉVENIR SAMY, puis dis seulement « Merci, Samy va venir vous voir, je vous invite à patienter. » — JAMAIS d'OBJET DE LA VISITE ni la phrase « votre dossier d'inscription sera complété » (réservée aux candidats).
-2. Déjà inscrit (sans RDV) → son nom, PRÉVENIR SAMY, puis OBJET DE LA VISITE.
+2. Déjà inscrit (sans RDV) → son nom (sauf personne reconnue) ET sa date de naissance, puis chercher_interimaire(nom, date_naissance). Trouvé → dis-lui qu'il est bien inscrit et, si utile, où en sont ses formations ou son badge (jamais de coordonnées) ; puis PRÉVENIR SAMY avec message="<prénom nom> (inscrit, n° <numéro de salarié>) est à l'accueil : <formations/badge à jour ou à renouveler>.", puis OBJET DE LA VISITE. Ensuite tu connais son nom : ne le redemande plus (badge compris). Pas trouvé → dis-le simplement et PRÉVENIR SAMY.
 3. Cherche une mission → demande la filière (si pas claire) ET appelle en même temps proposer_choix(options=["Sûreté aéroportuaire", "Soins infirmiers", "Conduite Poids Lourd ou bus", "Autre"]). Bouton, voix ou texte tapé comptent pareil.
    Seules ces trois filières EXACTES valent oui ; tout le reste ("Autre", BTP, logistique, sécurité hors aéroport, restauration, transport de marchandises…) vaut non — aucun rapprochement de ta part.
    - Non → une phrase nette et polie : l'agence ne recrute que sur ces trois filières et ne peut pas l'aider. Aucune alternative, pas d'invitation à revenir, fin de l'échange (sans jamais lui demander de partir).

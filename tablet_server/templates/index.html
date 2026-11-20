@@ -806,6 +806,14 @@ function resetIdleTimer() {
 // efface tout pour le visiteur suivant (confidentialité + écran propre).
 function fullReset() {
   if (viewMode === 'call') return;   // appel humain en cours → on ne réinitialise pas
+  resetScreen();
+  fetch('/reset', { method: 'POST', headers: { 'X-Admin-Token': ADMIN_TOKEN } }).catch(() => {});   // efface aussi côté serveur
+}
+
+// Écran remis à l'accueil, sans toucher au serveur : utilisé aussi au changement
+// de visiteur (message SSE session_reset, mémoire des visiteurs côté robot).
+function resetScreen() {
+  if (viewMode === 'call') return;
   fermerConfirmation();              // referme l'avertissement resté ouvert (visiteur parti)
   currentContent = { type: 'idle' };
   setChoices([]);
@@ -814,7 +822,6 @@ function fullReset() {
   lastRobotMessage = 'Aucune réponse';
   setLang('fr');            // langue remise par défaut
   setViewMode('menu');      // retour à l'accueil
-  fetch('/reset', { method: 'POST', headers: { 'X-Admin-Token': ADMIN_TOKEN } }).catch(() => {});   // efface aussi côté serveur
 }
 
 // Toast de confirmation discret (feedback des actions tactiles).
@@ -1449,6 +1456,7 @@ function connect() {
     else if (msg.call) { startCall(msg.call); }          // mise en relation humaine
     else if (msg.call_status) { setCallStatus(msg.call_status); }  // attente → communication établie
     else if (msg.call_end) { closeCall(false); }         // le robot a mis fin à l'appel
+    else if (msg.session_reset) { resetScreen(); }       // changement de visiteur
     else if (msg.lang_user) {
       // Langue détectée dans la VOIX du visiteur → canal PRIORITAIRE : toujours
       // appliqué, y compris un retour au français (c'est ce qu'il parle vraiment).
