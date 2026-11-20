@@ -1,10 +1,11 @@
 """
 chercher_interimaire — fiche d'un intérimaire DÉJÀ INSCRIT (lecture seule).
 
-Vérification d'identité par la DATE DE NAISSANCE : la recherche filtre d'abord
-sur la date exacte, puis compare le nom de façon tolérante (rapidfuzz — les noms
-sont souvent mal transcrits). Sans date de naissance correcte, rien n'est
-renvoyé : donner un nom ne suffit pas à obtenir la fiche de quelqu'un.
+Recherche par PRÉNOM + NOM (tolérante aux erreurs de transcription, rapidfuzz).
+La date de naissance n'est demandée qu'en cas d'homonymes ; sans elle, le numéro
+de salarié n'est pas donné. (Risque assumé, demande du 2026-11-20 : connaître le
+nom de quelqu'un suffit à obtenir l'état de ses formations — à mentionner dans
+l'analyse d'impact de l'agence.)
 
 Croise trois tables Supabase :
   - interim_contact_information : inscription (date, numéro de salarié) ;
@@ -95,27 +96,58 @@ def fiche_par_id(dossier_id) -> str:
         return ""
 
 
+_COLS = "id, nom, prenom, date_inscription, numero_salarie, date_naissance"
+_tous, _tous_at = [], 0.0
+_SEUIL_NOM_SEUL = 88       # plus strict quand on n'a que le nom (pas de date de naissance)
+
+
+def _tous_les_inscrits() -> list:
+    """Toute la table (≈1 200 lignes), en cache 10 min, pour chercher par prénom + nom."""
+    global _tous, _tous_at
+    import time
+    if time.time() - _tous_at > 600:
+        rows, off = [], 0
+        while True:
+            lot = _supabase.table("interim_contact_information").select(_COLS) \
+                .range(off, off + 999).execute().data
+            rows += lot
+            if len(lot) < 1000:
+                break
+            off += 1000
+        _tous, _tous_at = rows, time.time()
+    return _tous
+
+
 def _handler(nom: str = "", date_naissance: str = "", **_):
+    """Prénom + nom suffisent (demande du 2026-11-20). La date de naissance ne sert
+    qu'à départager des homonymes ; sans elle, le numéro de salarié n'est pas donné."""
     if _supabase is None:
         return "Information indisponible (base de données non connectée)."
+    if not nom or len(_norm(nom).split()) < 2:
+        return "Demande-lui son prénom ET son nom de famille."
     d = _parse_date(date_naissance)
-    if not nom or len(_norm(nom)) < 2:
-        return "Demande d'abord son nom de famille."
-    if d is None:
-        return "Demande sa date de naissance complète (jour, mois, année) pour vérifier son identité."
-    iso = d.isoformat()
     try:
-        inscrits = _supabase.table("interim_contact_information") \
-            .select("id, nom, prenom, date_inscription, numero_salarie") \
-            .eq("date_naissance", iso).limit(20).execute().data
-        fiche = next((r for r in inscrits if _proche(nom, r.get("nom"), r.get("prenom"))), None)
-        if not fiche:
-            return ("Aucun intérimaire inscrit ne correspond à ce nom et cette date de naissance. "
-                    "Ne donne aucun détail ; propose de prévenir Samy.")
+        if d is not None:
+            iso = d.isoformat()
+            inscrits = _supabase.table("interim_contact_information").select(_COLS) \
+                .eq("date_naissance", iso).limit(20).execute().data
+            trouves = [r for r in inscrits if _proche(nom, r.get("nom"), r.get("prenom"))]
+        else:
+            dit = _norm(nom)
+            trouves = [r for r in _tous_les_inscrits()
+                       if fuzz.token_sort_ratio(dit, _norm(f"{r.get('prenom')} {r.get('nom')}")) >= _SEUIL_NOM_SEUL]
+        if not trouves:
+            return ("Aucun intérimaire inscrit à ce nom. Fais-le confirmer (orthographe) ; sinon, "
+                    "ne donne aucun détail et propose de prévenir Samy.")
+        if len(trouves) > 1 and d is None:
+            return ("Plusieurs intérimaires portent ce nom : demande sa date de naissance pour savoir "
+                    "de qui il s'agit, puis rappelle ce tool avec.")
+        fiche = trouves[0]
+        iso = fiche.get("date_naissance")
         n, p = fiche.get("nom") or "", fiche.get("prenom") or ""
         DERNIER.clear(); DERNIER.update(id=fiche.get("id"), nom=n, prenom=p)
         out = [f"Inscrit : {p} {n}, depuis le {_fr(date.fromisoformat(fiche['date_inscription'])) if fiche.get('date_inscription') else 'date inconnue'}"
-               + (f", numéro de salarié {fiche['numero_salarie']}" if fiche.get("numero_salarie") else "") + "."]
+               + (f", numéro de salarié {fiche['numero_salarie']}" if fiche.get("numero_salarie") and d is not None else "") + "."]
 
         forma = _supabase.table("formation") \
             .select("nom, prenom, typo, fpi, fphi, certif, carte_pro") \
@@ -152,14 +184,14 @@ register({
     "type": "function",
     "name": "chercher_interimaire",
     "description": ("Fiche d'un visiteur qui se dit DÉJÀ INSCRIT à l'agence : inscription, "
-                    "formations, badge aéroport. Exige son nom ET sa date de naissance "
-                    "(vérification d'identité)."),
+                    "formations, badge aéroport. Avec son prénom et son nom (la date de naissance "
+                    "n'est demandée qu'en cas d'homonymes)."),
     "parameters": {
         "type": "object",
         "properties": {
             "nom": {"type": "string", "description": "Nom de famille (avec le prénom si connu)"},
-            "date_naissance": {"type": "string", "description": "Date de naissance dite par le visiteur, format AAAA-MM-JJ de préférence"},
+            "date_naissance": {"type": "string", "description": "SEULEMENT si le tool a signalé des homonymes : date de naissance (AAAA-MM-JJ)"},
         },
-        "required": ["nom", "date_naissance"],
+        "required": ["nom"],
     },
 }, _handler)
