@@ -307,6 +307,8 @@ _ASKS_KNOWN = re.compile(r"\b(tu|vous) (me|nous) (connai|reconnai)|qui (suis-je|
 # les consignes générales du prompt (essai du 2026-11-19 : question d'accueil
 # reposée 14 fois en 3 min, nom demandé à Anne pourtant reconnue).
 _accueil_asked_at = 0.0
+_dit_inscrit_at = 0.0          # dernière fois qu'un visiteur a dit « déjà inscrit »
+_DIT_INSCRIT = re.compile(r"d[ée]j[aà]\s+(inscrit|enregistr)|suis\s+inscrit|inscrit\s+chez\s+vous", re.I)
 _identified = (None, 0.0, '')  # (prénom nom, heure, fiche) trouvé par chercher_interimaire / verifier_visage
 _filieres_asked_at = 0.0     # dernière fois que le robot a énuméré les 3 filières
 
@@ -331,6 +333,11 @@ def _turn_reminders() -> str:
         out.append("Suis l'arbre d'accueil du prompt sans mélanger les branches (mission ≠ rendez-vous). "
                    "Ne conclus jamais « pas dans nos filières » sur un seul mot douteux : fais d'abord confirmer.")
     qui, t_id, fiche = _identified
+    if _config.ROBOT_MODE == "iinterim" and now - _dit_inscrit_at < 300 and not (qui and now - t_id < 600):
+        out.append("Il dit être DÉJÀ INSCRIT : avant toute autre étape (filière, diplômes…), demande son "
+                   "prénom ET son nom, puis appelle chercher_interimaire. Sa fiche te dira ses formations : "
+                   "ne lui pose pas les questions dont la fiche donne la réponse.")
+
     if qui and now - t_id < 600:
         out.append(f"Visiteur identifié dans la base : {qui} (déjà inscrit). Ne redemande JAMAIS son nom ; "
                    f"s'il n'a pas encore été prévenu, propose de prévenir Samy.")
@@ -686,6 +693,8 @@ async def receive_events_loop(ws):
 
     # Statut "écoute" poussé dès la connexion — sans ça, rien n'indique au
     # visiteur que le robot écoute avant la toute première réponse complète,
+    globals()['_identified'] = (None, 0.0, '')   # nouvelle session : aucune fiche héritée
+    globals()['_dit_inscrit_at'] = 0.0
     # ce qui pousse à répéter sa phrase (et confond le VAD sémantique en
     # retour, cf. délais de 70-90s observés en début de session).
     led.ecoute()
@@ -748,6 +757,8 @@ async def receive_events_loop(ws):
                 _visitors.log('visiteur', transcript)
                 # Ferme le micro DÈS la transcription, pas seulement au premier delta
                 # audio (_set_responding(True) plus bas, idempotent) : entre la fin de
+                if _DIT_INSCRIT.search(transcript):
+                    globals()['_dit_inscrit_at'] = time.time()
                 # la transcription et le début de la réponse (1-3s de "réflexion"), le
                 # micro restait ouvert — un visiteur qui reparlait dans cette fenêtre se
                 # faisait transcrire et déclenchait un 2e tour pendant que le 1er était
@@ -1262,6 +1273,8 @@ async def text_input_loop(ws):
         if text.strip() == _visages.CONSENT_OUI:
             _visages.mark_consent()      # seul un TOUCHER vaut accord pour enregistrer un visage
         elif text.strip() == _visages.CONSENT_NON:
+        if _DIT_INSCRIT.search(text):
+            globals()['_dit_inscrit_at'] = time.time()
             _visages.clear_consent()
         _visitors.log('visiteur', text)
         globals()['_last_user_text'] = text   # bouton « Oui » de la tablette = vrai oui (SMS)
@@ -1492,6 +1505,7 @@ async def _switch_visitor(ws, new_id) -> bool:
     if _TABLET_AVAILABLE:
         try:
     globals()['_identified'] = (None, 0.0, '')   # la fiche du visiteur précédent ne le suit pas
+    globals()['_dit_inscrit_at'] = 0.0
             push_session_reset(_visitors.chat_for_tablet(new_id))
         except Exception as ex:
             print(f'[VISITEUR] Écran tablette non remis à zéro : {ex}')
