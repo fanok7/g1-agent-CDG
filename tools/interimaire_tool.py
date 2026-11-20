@@ -2,8 +2,8 @@
 chercher_interimaire — fiche d'un intérimaire DÉJÀ INSCRIT (lecture seule).
 
 Recherche par PRÉNOM + NOM (tolérante aux erreurs de transcription, rapidfuzz).
-La date de naissance n'est demandée qu'en cas d'homonymes ; sans elle, le numéro
-de salarié n'est pas donné. (Risque assumé, demande du 2026-11-20 : connaître le
+La date de naissance n'est demandée qu'en cas d'homonymes. Le numéro de salarié
+n'est jamais donné (inutile à l'accueil). (Risque assumé, demande du 2026-11-20 : connaître le
 nom de quelqu'un suffit à obtenir l'état de ses formations — à mentionner dans
 l'analyse d'impact de l'agence.)
 
@@ -120,7 +120,7 @@ def _tous_les_inscrits() -> list:
 
 def _handler(nom: str = "", date_naissance: str = "", **_):
     """Prénom + nom suffisent (demande du 2026-11-20). La date de naissance ne sert
-    qu'à départager des homonymes ; sans elle, le numéro de salarié n'est pas donné."""
+    qu'à départager des homonymes."""
     if _supabase is None:
         return "Information indisponible (base de données non connectée)."
     if not nom or len(_norm(nom).split()) < 2:
@@ -147,7 +147,7 @@ def _handler(nom: str = "", date_naissance: str = "", **_):
         n, p = fiche.get("nom") or "", fiche.get("prenom") or ""
         DERNIER.clear(); DERNIER.update(id=fiche.get("id"), nom=n, prenom=p)
         out = [f"Inscrit : {p} {n}, depuis le {_fr(date.fromisoformat(fiche['date_inscription'])) if fiche.get('date_inscription') else 'date inconnue'}"
-               + (f", numéro de salarié {fiche['numero_salarie']}" if fiche.get("numero_salarie") and d is not None else "") + "."]
+               + "."]   # pas de numéro de salarié : personne ne le connaît, inutile à l'accueil
 
         forma = _supabase.table("formation") \
             .select("nom, prenom, typo, fpi, fphi, certif, carte_pro") \
