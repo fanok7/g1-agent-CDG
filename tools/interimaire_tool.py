@@ -139,10 +139,17 @@ def _handler(nom: str = "", date_naissance: str = "", **_):
         if not trouves:
             return ("Aucun intérimaire inscrit à ce nom. Fais-le confirmer (orthographe) ; sinon, "
                     "ne donne aucun détail et propose de prévenir Samy.")
-        if len(trouves) > 1 and d is None:
-            return ("Plusieurs intérimaires portent ce nom : demande sa date de naissance pour savoir "
-                    "de qui il s'agit, puis rappelle ce tool avec.")
-        fiche = trouves[0]
+        # Doublons : la base contient la même personne inscrite 2 à 5 fois (même nom ET
+        # même date de naissance — 27 cas sur 30 noms répétés au 2026-11-20). Ce n'est
+        # pas un homonyme : on fusionne. On ne demande la date de naissance que s'il
+        # reste plusieurs PERSONNES (dates de naissance différentes).
+        personnes = {r.get("date_naissance") for r in trouves}
+        if len(personnes) > 1 and d is None:
+            return ("Plusieurs intérimaires différents portent ce nom : demande sa date de naissance "
+                    "pour savoir de qui il s'agit, puis rappelle ce tool avec.")
+        trouves.sort(key=lambda r: r.get("date_inscription") or "9999")
+        fiche = dict(trouves[-1])                                   # fiche la plus récente
+        fiche["date_inscription"] = trouves[0].get("date_inscription")   # 1re inscription
         iso = fiche.get("date_naissance")
         n, p = fiche.get("nom") or "", fiche.get("prenom") or ""
         DERNIER.clear(); DERNIER.update(id=fiche.get("id"), nom=n, prenom=p)
@@ -152,7 +159,10 @@ def _handler(nom: str = "", date_naissance: str = "", **_):
         forma = _supabase.table("formation") \
             .select("nom, prenom, typo, fpi, fphi, certif, carte_pro") \
             .ilike("nom", n).limit(10).execute().data
-        f = next((r for r in forma if _proche(f"{p} {n}", r.get("nom"), r.get("prenom"))), None)
+        # Lignes de formation en double : on garde celle aux dates les plus récentes.
+        lignes_f = [r for r in forma if _proche(f"{p} {n}", r.get("nom"), r.get("prenom"))]
+        f = max(lignes_f, default=None,
+                key=lambda r: max(str(r.get(k) or "") for k in ("fpi", "fphi", "certif", "carte_pro")))
         if f:
             etats, a_renouveler = [], []
             for lib, k in (("FPI", "fpi"), ("FPHI", "fphi"), ("certification", "certif"),
@@ -170,7 +180,9 @@ def _handler(nom: str = "", date_naissance: str = "", **_):
         badges = _supabase.table("badges_corsur") \
             .select("nom, prenom, etat, \"dateFinAccordee\"") \
             .eq("\"dateNaissance\"", iso).limit(10).execute().data
-        b = next((r for r in badges if _proche(f"{p} {n}", r.get("nom"), r.get("prenom"))), None)
+        # Plusieurs demandes de badge : on garde celle qui finit le plus tard.
+        lignes_b = [r for r in badges if _proche(f"{p} {n}", r.get("nom"), r.get("prenom"))]
+        b = max(lignes_b, default=None, key=lambda r: str(r.get("dateFinAccordee") or ""))
         out.append(f"Badge aéroport : {b.get('etat') or 'état inconnu'}, {_validite(b.get('dateFinAccordee'))[0]}."
                    if b else "Aucune demande de badge aéroport.")
         out.append("(Ne lis jamais de coordonnées ; dis seulement ce qui l'aide.)")
