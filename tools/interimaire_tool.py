@@ -8,7 +8,7 @@ nom de quelqu'un suffit à obtenir l'état de ses formations — à mentionner d
 l'analyse d'impact de l'agence.)
 
 Croise trois tables Supabase :
-  - interim_contact_information : inscription (date, numéro de salarié) ;
+  - interim_contact_information : inscription (date) ;
   - formation                   : FPI, FPHI, certification, carte pro ;
   - badges_corsur               : état et date de fin du badge aéroport.
 
@@ -96,7 +96,7 @@ def fiche_par_id(dossier_id) -> str:
         return ""
 
 
-_COLS = "id, nom, prenom, date_inscription, numero_salarie, date_naissance"
+_COLS = "id, nom, prenom, date_inscription, date_naissance"
 _tous, _tous_at = [], 0.0
 _SEUIL_NOM_SEUL = 88       # plus strict quand on n'a que le nom (pas de date de naissance)
 
