@@ -30,6 +30,7 @@ _MOIS = {"janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai"
          "juillet": 7, "août": 8, "aout": 8, "septembre": 9, "octobre": 10, "novembre": 11,
          "décembre": 12, "decembre": 12}
 _SEUIL_NOM = 80
+DERNIER = {}      # dernière fiche trouvée {"id", "nom", "prenom"} — relie l'empreinte au dossier
 
 
 def _norm(t: str) -> str:
@@ -72,13 +73,14 @@ def _handler(nom: str = "", date_naissance: str = "", **_):
     iso = d.isoformat()
     try:
         inscrits = _supabase.table("interim_contact_information") \
-            .select("nom, prenom, date_inscription, numero_salarie") \
+            .select("id, nom, prenom, date_inscription, numero_salarie") \
             .eq("date_naissance", iso).limit(20).execute().data
         fiche = next((r for r in inscrits if _proche(nom, r.get("nom"), r.get("prenom"))), None)
         if not fiche:
             return ("Aucun intérimaire inscrit ne correspond à ce nom et cette date de naissance. "
                     "Ne donne aucun détail ; propose de prévenir Samy.")
         n, p = fiche.get("nom") or "", fiche.get("prenom") or ""
+        DERNIER.clear(); DERNIER.update(id=fiche.get("id"), nom=n, prenom=p)
         out = [f"Inscrit : {p} {n}, depuis le {fiche.get('date_inscription') or 'date inconnue'}"
                + (f", numéro de salarié {fiche['numero_salarie']}" if fiche.get("numero_salarie") else "") + "."]
 

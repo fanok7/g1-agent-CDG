@@ -26,7 +26,8 @@ def _handler(**_kwargs):
     if age > STALE_SECS:
         return "Aucune donnée récente de la caméra (flux interrompu)."
 
-    faces = state.get("faces", [])
+    from agent import visages
+    faces = visages.resolve(state.get("faces", []))
     if not faces:
         return "Personne n'est visible devant la caméra en ce moment."
 

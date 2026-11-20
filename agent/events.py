@@ -15,6 +15,7 @@ from tools.screenshot_tool import (send_image_email, FALL_RECIPIENT as _FALL_REC
 from agent.text_input import input_queue as _text_input_queue
 from agent.session import wake_tool_group, update_transcription_context
 import agent.speaker_verify as _speaker_verify
+import agent.visages as _visages     # inscrits reconnus avec leur accord (Supabase)
 import agent.visitors as _visitors   # mémoire des visiteurs (« faux reset »)
 import analytics as _analytics   # statistiques anonymes (questions, langues, zones)
 
@@ -317,7 +318,7 @@ def _visible_faces():
             st = json.load(f)
         if time.time() - st.get('ts', 0) > 3:
             return [], 0
-        faces = st.get('faces', [])
+        faces = _visages.resolve(st.get('faces', []))
         connus = sorted({x['name'] for x in faces if x.get('name', 'Inconnu') != 'Inconnu'})
         return connus, sum(1 for x in faces if x.get('name', 'Inconnu') == 'Inconnu')
     except (OSError, ValueError):
@@ -775,7 +776,7 @@ async def receive_events_loop(ws):
                     "[SYSTÈME — instruction interne, n'y réponds pas] On te demande si tu "
                     "reconnais la personne : appelle d'abord identifier_personne et réponds "
                     "d'après son résultat, jamais de mémoire. Reconnue → dis son prénom (et ne "
-                    "propose pas de photo) ; inconnue → dis-le et propose la photo."), respond=False)
+                    "propose rien) ; inconnue → dis-le, et une fois son nom connu propose de la reconnaître à sa prochaine visite."), respond=False)
             if transcript and not TRANSLATE_MODE and _asks_body_state(transcript):
                 # Le modèle répond souvent "tout va bien" de mémoire sans vérifier
                 # ses capteurs — on le force à appeler etat_de_mon_corps.
@@ -1548,6 +1549,9 @@ async def face_greeting_loop(ws):
         now = time.time()
         fresh = now - state.get('ts', 0) <= _FACE_STALE_SECS
         faces = state.get('faces', []) if fresh else []
+        # Inscrits ayant accepté d'être reconnus (Supabase) : « Inconnu » → « Prénom Nom »,
+        # avant la mémoire des visiteurs → leur fiche porte leur nom, pas « V3 ».
+        faces = _visages.resolve(faces)
 
         for face in faces:
             face['_vid'] = _visitors.identify(face)
@@ -1684,8 +1688,8 @@ async def face_greeting_loop(ws):
                         '[SYSTÈME] Une nouvelle personne inconnue est devant toi (n\'appelle aucun tool, '
                         'ne parle pas de caméra). Dis-lui bonjour chaleureusement en te présentant '
                         '(le robot d\'accueil d\'I-Interim), puis pose la question d\'accueil prévue (rendez-vous, inscription ou mission). '
-                        'Cette personne n\'est pas reconnue : une fois son prénom connu, propose '
-                        '« Je peux vous prendre en photo pour vous reconnaître la prochaine fois ? » '
+                        'Cette personne n\'est pas reconnue : une fois son nom complet connu, propose '
+                        '« Voulez-vous que je vous reconnaisse à votre prochaine visite ? » '
                         'et, seulement sur un oui, appelle enregistrer_visage.'
                     )
                 else:
