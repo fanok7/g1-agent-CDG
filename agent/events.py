@@ -307,7 +307,7 @@ _ASKS_KNOWN = re.compile(r"\b(tu|vous) (me|nous) (connai|reconnai)|qui (suis-je|
 # les consignes générales du prompt (essai du 2026-11-19 : question d'accueil
 # reposée 14 fois en 3 min, nom demandé à Anne pourtant reconnue).
 _accueil_asked_at = 0.0
-_identified = (None, 0.0)     # (prénom nom, heure) trouvé par chercher_interimaire
+_identified = (None, 0.0, '')  # (prénom nom, heure, fiche) trouvé par chercher_interimaire / verifier_visage
 _filieres_asked_at = 0.0     # dernière fois que le robot a énuméré les 3 filières
 
 
@@ -330,7 +330,7 @@ def _turn_reminders() -> str:
     if _config.ROBOT_MODE == "iinterim":
         out.append("Suis l'arbre d'accueil du prompt sans mélanger les branches (mission ≠ rendez-vous). "
                    "Ne conclus jamais « pas dans nos filières » sur un seul mot douteux : fais d'abord confirmer.")
-    qui, t_id = _identified
+    qui, t_id, fiche = _identified
     if qui and now - t_id < 600:
         out.append(f"Visiteur identifié dans la base : {qui} (déjà inscrit). Ne redemande JAMAIS son nom ; "
                    f"s'il n'a pas encore été prévenu, propose de prévenir Samy.")
@@ -1149,13 +1149,19 @@ async def receive_events_loop(ws):
                 print(f'[TOOL] Erreur : {ex}')
                 result = str(ex)
                 _tool_status = "error"
-            if name == 'chercher_interimaire' and str(result).startswith('Inscrit : '):
-                _qui = str(result)[len('Inscrit : '):].split(',')[0].strip()
-                globals()['_identified'] = (_qui, time.time())
+            _res = str(result)
+            if 'Inscrit : ' in _res and name in ('chercher_interimaire', 'verifier_visage'):
+                _fiche = _res[_res.index('Inscrit : '):].split(' (Ne lis jamais')[0]
+                _qui = _fiche[len('Inscrit : '):].split(',')[0].strip()
+                globals()['_identified'] = (_qui, time.time(), _fiche[:500])
                 _recent_user_texts.append(_qui)     # nom vérifié : valable pour signaler_visiteur
             # Statistique : service sollicité + statut (ok/error). best-effort.
             try:
                 _analytics.log_tool(name, _tool_status)
+            elif name == 'verifier_visage' and _res.startswith('Vérifié : c\'est bien '):
+                _qui = _res[len("Vérifié : c'est bien "):].split(' (')[0]
+                globals()['_identified'] = (_qui, time.time(), '')
+                _recent_user_texts.append(_qui)
             except Exception:
                 pass
             # Mémoire du visiteur : les outils qui font avancer son dossier
@@ -1485,6 +1491,7 @@ async def _switch_visitor(ws, new_id) -> bool:
         pass
     if _TABLET_AVAILABLE:
         try:
+    globals()['_identified'] = (None, 0.0, '')   # la fiche du visiteur précédent ne le suit pas
             push_session_reset(_visitors.chat_for_tablet(new_id))
         except Exception as ex:
             print(f'[VISITEUR] Écran tablette non remis à zéro : {ex}')

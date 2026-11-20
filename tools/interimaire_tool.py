@@ -38,6 +38,24 @@ def _norm(t: str) -> str:
     return re.sub(r"[^a-z ]", " ", "".join(c for c in t if not unicodedata.combining(c))).strip()
 
 
+def _fr(d: date) -> str:
+    return d.strftime("%d/%m/%Y")
+
+
+def _validite(valeur):
+    """Date de fin de validité → (texte clair, expirée ?). Prévient 2 mois avant."""
+    try:
+        d = date.fromisoformat(str(valeur)[:10])
+    except (TypeError, ValueError):
+        return "non renseignée", False
+    reste = (d - date.today()).days
+    if reste < 0:
+        return f"expirée depuis le {_fr(d)} (à renouveler)", True
+    if reste <= 60:
+        return f"valable jusqu'au {_fr(d)} (expire bientôt, à renouveler)", True
+    return f"valable jusqu'au {_fr(d)}", False
+
+
 def _parse_date(texte: str):
     """« 1990-03-12 », « 12/03/1990 », « 12 mars 1990 » → date, sinon None."""
     t = (texte or "").strip().lower()
@@ -96,7 +114,7 @@ def _handler(nom: str = "", date_naissance: str = "", **_):
                     "Ne donne aucun détail ; propose de prévenir Samy.")
         n, p = fiche.get("nom") or "", fiche.get("prenom") or ""
         DERNIER.clear(); DERNIER.update(id=fiche.get("id"), nom=n, prenom=p)
-        out = [f"Inscrit : {p} {n}, depuis le {fiche.get('date_inscription') or 'date inconnue'}"
+        out = [f"Inscrit : {p} {n}, depuis le {_fr(date.fromisoformat(fiche['date_inscription'])) if fiche.get('date_inscription') else 'date inconnue'}"
                + (f", numéro de salarié {fiche['numero_salarie']}" if fiche.get("numero_salarie") else "") + "."]
 
         forma = _supabase.table("formation") \
@@ -104,10 +122,16 @@ def _handler(nom: str = "", date_naissance: str = "", **_):
             .ilike("nom", n).limit(10).execute().data
         f = next((r for r in forma if _proche(f"{p} {n}", r.get("nom"), r.get("prenom"))), None)
         if f:
-            out.append("Formations : " + ", ".join(
-                f"{lib} {f.get(k) or 'non renseigné'}"
-                for lib, k in (("FPI", "fpi"), ("FPHI", "fphi"), ("certification", "certif"),
-                               ("carte pro", "carte_pro"))) + ".")
+            etats, a_renouveler = [], []
+            for lib, k in (("FPI", "fpi"), ("FPHI", "fphi"), ("certification", "certif"),
+                           ("carte pro", "carte_pro")):
+                txt, expire = _validite(f.get(k))
+                etats.append(f"{lib} {txt}")
+                if expire:
+                    a_renouveler.append(lib)
+            out.append("Formations (dates de fin de validité) : " + " ; ".join(etats) + ".")
+            out.append("Résumé : " + (f"à renouveler : {', '.join(a_renouveler)}." if a_renouveler
+                                      else "toutes les formations renseignées sont valables."))
         else:
             out.append("Aucune fiche de formation.")
 
@@ -115,7 +139,7 @@ def _handler(nom: str = "", date_naissance: str = "", **_):
             .select("nom, prenom, etat, \"dateFinAccordee\"") \
             .eq("\"dateNaissance\"", iso).limit(10).execute().data
         b = next((r for r in badges if _proche(f"{p} {n}", r.get("nom"), r.get("prenom"))), None)
-        out.append(f"Badge aéroport : {b.get('etat') or 'état inconnu'}, fin le {b.get('dateFinAccordee') or 'non précisée'}."
+        out.append(f"Badge aéroport : {b.get('etat') or 'état inconnu'}, {_validite(b.get('dateFinAccordee'))[0]}."
                    if b else "Aucune demande de badge aéroport.")
         out.append("(Ne lis jamais de coordonnées ; dis seulement ce qui l'aide.)")
         return " ".join(out)
