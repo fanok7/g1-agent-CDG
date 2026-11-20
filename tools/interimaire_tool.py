@@ -62,6 +62,21 @@ def _proche(nom_dit: str, nom: str, prenom: str) -> bool:
     return max(fuzz.token_set_ratio(dit, c) for c in cand) >= _SEUIL_NOM
 
 
+def fiche_par_id(dossier_id) -> str:
+    """Résumé (inscription, formations, badge) d'un dossier dont le visage vient d'être vérifié."""
+    if _supabase is None or not dossier_id:
+        return ""
+    try:
+        r = _supabase.table("interim_contact_information").select("nom, prenom, date_naissance") \
+            .eq("id", dossier_id).limit(1).execute().data
+        if not r:
+            return ""
+        return _handler(nom=f"{r[0]['prenom']} {r[0]['nom']}", date_naissance=r[0]["date_naissance"])
+    except Exception as e:
+        print(f"[INTERIMAIRE] Erreur fiche_par_id : {e}")
+        return ""
+
+
 def _handler(nom: str = "", date_naissance: str = "", **_):
     if _supabase is None:
         return "Information indisponible (base de données non connectée)."

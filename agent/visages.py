@@ -1,141 +1,135 @@
 """
-Reconnaissance des candidats inscrits, AVEC LEUR ACCORD (table Supabase
-visages_candidats — voir scripts/visages_candidats.sql).
+Reconnaissance des candidats par VÉRIFICATION, avec leur accord.
 
-La reconnaissance faciale (Thor) fournit l'empreinte de chaque visage
-« Inconnu » dans /tmp/face_id_state.json. Ce module la compare aux empreintes
-enregistrées après consentement, et remplace « Inconnu » par « Prénom Nom ».
-Aucune photo n'est stockée.
+Principe (choisi le 2026-11-20 pour l'AI Act) : le robot n'identifie personne
+tout seul parmi une liste (« qui est-ce ? » = identification biométrique, haut
+risque). Le visiteur DIT son nom, et le robot vérifie que son visage correspond
+à l'empreinte enregistrée POUR CE NOM (« vous êtes bien Karim Benali ? » =
+vérification 1:1, hors haut risque).
 
-RGPD : consentement tracé (consent_at), effacement automatique après
-RETENTION_JOURS sans visite, effacement immédiat à la demande (forget()).
-Si la table n'existe pas encore, tout est inactif (aucune erreur bloquante).
+Stockage LOCAL uniquement (rien dans Supabase) : fichier STORE, droits 600.
+Chaque fiche : prénom, nom, numéro de dossier interim_contact_information (lien,
+pas de copie), empreinte du visage (512 nombres, aucune photo), date de l'accord
+(donné par toucher « J'accepte » sur la tablette), date de dernière visite.
+
+RGPD : consentement prouvé (consent_at), effacement auto après RETENTION_JOURS
+sans visite, effacement à la demande (forget).
 """
+import json
+import os
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+import unicodedata
+import uuid
 
 import numpy as np
+from rapidfuzz import fuzz
 
-import config
-
-TABLE = "visages_candidats"
-SEUIL = 0.45               # similarité cosinus minimale (face_id.py utilise 0.40 pour les photos)
-RETENTION_JOURS = 365      # effacement auto après 12 mois sans visite
-_REFRESH_S = 60
-_TOUCH_S = 3600            # last_seen_at mis à jour au plus 1 fois par heure et par personne
+STORE = os.path.expanduser(os.environ.get("G1_VISAGES_FILE", "~/g1_visages/visages.json"))
+SEUIL = 0.45               # similarité cosinus minimale pour « c'est bien la même personne »
+SEUIL_NOM = 80             # tolérance sur le nom dit (transcription)
+RETENTION_JOURS = 365
+CONSENT_VALID_S = 120      # le toucher « J'accepte » vaut pour l'enregistrement qui suit (2 min)
 
 _lock = threading.Lock()
-_cache = []                # [(id, prenom, nom, vecteur)]
-_loaded_at = 0.0
-_purged_at = 0.0
-_touched = {}
-_actif = True              # passe à False si la table n'existe pas
+_consent_at = 0.0          # dernier toucher « J'accepte » sur la tablette
 
 
-def _client():
+# ── Consentement (point 1 : bouton sur la tablette) ─────────────────────────
+CONSENT_OUI = "J'accepte"
+CONSENT_NON = "Non merci"
+
+
+def mark_consent() -> None:
+    global _consent_at
+    _consent_at = time.time()
+
+
+def consent_recent() -> bool:
+    return time.time() - _consent_at < CONSENT_VALID_S
+
+
+def clear_consent() -> None:
+    global _consent_at
+    _consent_at = 0.0
+
+
+# ── Fichier ─────────────────────────────────────────────────────────────────
+def _norm(t: str) -> str:
+    t = unicodedata.normalize("NFKD", (t or "").lower())
+    return "".join(c for c in t if not unicodedata.combining(c)).strip()
+
+
+def _read() -> list:
     try:
-        from tools.database import _supabase
-        return _supabase
-    except Exception:
-        return None
+        with open(STORE, encoding="utf-8") as f:
+            rows = json.load(f)
+    except (OSError, ValueError):
+        return []
+    limite = time.time() - RETENTION_JOURS * 86400
+    gardes = [r for r in rows if r.get("last_seen_at", 0) >= limite]
+    if len(gardes) != len(rows):
+        _write(gardes)          # effacement automatique après 12 mois sans visite
+    return gardes
 
 
-def _refresh(force=False):
-    global _cache, _loaded_at, _purged_at, _actif
-    if not _actif or (not force and time.time() - _loaded_at < _REFRESH_S):
-        return
-    _loaded_at = time.time()
-    sb = _client()
-    if sb is None:
-        return
-    try:
-        if time.time() - _purged_at > 3600:
-            _purged_at = time.time()
-            limite = (datetime.now(timezone.utc) - timedelta(days=RETENTION_JOURS)).isoformat()
-            sb.table(TABLE).delete().lt("last_seen_at", limite).execute()
-        rows = sb.table(TABLE).select("id, prenom, nom, embedding").limit(5000).execute().data
-        with _lock:
-            _cache = [(r["id"], r["prenom"], r["nom"], np.asarray(r["embedding"], dtype=np.float32))
-                      for r in rows if r.get("embedding")]
-    except Exception as e:
-        if "visages_candidats" in str(e) or "PGRST205" in str(e) or "does not exist" in str(e):
-            _actif = False
-            print("[VISAGES] Table visages_candidats absente — reconnaissance des inscrits inactive "
-                  "(scripts/visages_candidats.sql à exécuter dans Supabase).")
-        else:
-            print(f"[VISAGES] Chargement impossible : {e}")
+def _write(rows: list) -> None:
+    os.makedirs(os.path.dirname(STORE), mode=0o700, exist_ok=True)
+    tmp = STORE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(rows, f)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, STORE)
 
 
-def disponible() -> bool:
-    _refresh()
-    return _actif and _client() is not None
+def _candidats(nom_dit: str, rows: list) -> list:
+    dit = _norm(nom_dit)
+    return [r for r in rows
+            if max(fuzz.token_set_ratio(dit, _norm(f"{r['prenom']} {r['nom']}")),
+                   fuzz.ratio(dit, _norm(r["nom"]))) >= SEUIL_NOM]
 
 
-def match(embedding):
-    """→ (id, « Prénom Nom ») si l'empreinte correspond à un inscrit consentant, sinon None."""
+# ── API ─────────────────────────────────────────────────────────────────────
+def verify(nom_dit: str, embedding):
+    """Le visage correspond-il à l'empreinte enregistrée pour CE nom ? → fiche ou None.
+    (Vérification 1:1 : seules les fiches portant le nom dit sont comparées.)"""
     if embedding is None:
         return None
-    _refresh()
     v = np.asarray(embedding, dtype=np.float32)
-    best, best_s = None, SEUIL
     with _lock:
-        for rid, p, n, ref in _cache:
-            s = float(np.dot(v, ref))
+        rows = _read()
+        best, best_s = None, SEUIL
+        for r in _candidats(nom_dit, rows):
+            s = float(np.dot(v, np.asarray(r["embedding"], dtype=np.float32)))
             if s >= best_s:
-                best, best_s = (rid, f"{p} {n}".strip()), s
-    if best:
-        _touch(best[0])
+                best, best_s = r, s
+        if best:
+            best["last_seen_at"] = time.time()
+            _write(rows)
     return best
 
 
-def _touch(rid):
-    if time.time() - _touched.get(rid, 0) < _TOUCH_S:
-        return
-    _touched[rid] = time.time()
-    sb = _client()
-
-    def _maj():
-        try:
-            sb.table(TABLE).update({"last_seen_at": datetime.now(timezone.utc).isoformat()}) \
-                .eq("id", rid).execute()
-        except Exception:
-            pass
-    if sb is not None:
-        threading.Thread(target=_maj, daemon=True).start()
+def has_name(nom_dit: str) -> bool:
+    with _lock:
+        return bool(_candidats(nom_dit, _read()))
 
 
-def resolve(faces):
-    """Remplace « Inconnu » par le nom des inscrits reconnus (liste de dicts face_id)."""
-    out = []
-    for f in faces:
-        if f.get("name", "Inconnu") == "Inconnu" and f.get("embedding"):
-            m = match(f["embedding"])
-            if m:
-                f = dict(f, name=m[1], inscrit_id=m[0])
-        out.append(f)
-    return out
+def enroll(prenom, nom, embedding, interimaire_id=None) -> None:
+    now = time.time()
+    with _lock:
+        rows = _read()
+        rows.append({"id": uuid.uuid4().hex, "prenom": prenom, "nom": nom,
+                     "interimaire_id": interimaire_id,
+                     "embedding": [round(float(x), 6) for x in embedding],
+                     "consent_at": now, "last_seen_at": now})
+        _write(rows)
 
 
-def enroll(prenom, nom, embedding, interimaire_id=None) -> str:
-    sb = _client()
-    if sb is None or not disponible():
-        raise RuntimeError("table visages_candidats indisponible")
-    row = {"prenom": prenom, "nom": nom,
-           "embedding": [round(float(x), 6) for x in embedding]}
-    if interimaire_id:
-        row["interimaire_id"] = interimaire_id
-    res = sb.table(TABLE).insert(row).execute().data
-    _refresh(force=True)
-    return res[0]["id"] if res else ""
-
-
-def forget(embedding) -> str:
-    """Efface l'empreinte de la personne devant la caméra → son nom, ou '' si inconnue."""
-    m = match(embedding)
-    if not m:
+def forget(nom_dit: str, embedding) -> str:
+    """Efface la fiche du nom dit si le visage correspond → « Prénom Nom », sinon ''."""
+    r = verify(nom_dit, embedding)
+    if not r:
         return ""
-    sb = _client()
-    sb.table(TABLE).delete().eq("id", m[0]).execute()
-    _refresh(force=True)
-    return m[1]
+    with _lock:
+        _write([x for x in _read() if x["id"] != r["id"]])
+    return f"{r['prenom']} {r['nom']}"

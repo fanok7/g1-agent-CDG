@@ -17,7 +17,10 @@ du modèle est vidée (items supprimés, pas de reconnexion), et si la nouvelle
 personne a déjà une fiche, son échange est rechargé → le robot sait qui c'est
 et où il en était.
 
-Données : fichier JSON VISITORS_FILE (droits 600), purgé en continu :
+Données : MÉMOIRE VIVE UNIQUEMENT depuis le 2026-11-20 (RGPD art. 9 : une empreinte
+de visage conservée sur disque sans consentement n'est pas permise) — tout est
+effacé à l'arrêt de l'agent ; save()/_load() n'écrivent ni ne lisent plus rien.
+(Ancien fonctionnement : fichier JSON VISITORS_FILE, purgé en continu :)
   - visiteur sans aucun échange (simple passant) : jamais écrit sur disque,
     oublié de la mémoire vive après 10 min ;
   - visiteur avec échange : oublié après config.VISITOR_MEMORY_S (4 h par défaut).
@@ -64,6 +67,7 @@ _items_set: set = set()
 # ── Fichier ──────────────────────────────────────────────────────────────────
 
 def _load() -> None:
+    return   # mémoire vive uniquement (voir en tête de fichier)
     global _next_num
     try:
         with open(VISITORS_FILE, encoding='utf-8') as f:
@@ -89,7 +93,11 @@ def _purge(now: float) -> None:
 
 
 def save(force: bool = False) -> None:
-    """Écrit les fiches qui ont un échange (jamais les simples passants)."""
+    """Plus d'écriture sur disque (voir en tête de fichier) : ne fait que purger la
+    mémoire vive (passants après 10 min, fiches après VISITOR_MEMORY_S)."""
+    with _lock:
+        _purge(time.time())
+    return
     global _last_save, _dirty
     now = time.time()
     with _lock:

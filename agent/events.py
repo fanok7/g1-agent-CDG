@@ -15,7 +15,7 @@ from tools.screenshot_tool import (send_image_email, FALL_RECIPIENT as _FALL_REC
 from agent.text_input import input_queue as _text_input_queue
 from agent.session import wake_tool_group, update_transcription_context
 import agent.speaker_verify as _speaker_verify
-import agent.visages as _visages     # inscrits reconnus avec leur accord (Supabase)
+import agent.visages as _visages     # vérification de visage des candidats (accord par la tablette)
 import agent.visitors as _visitors   # mémoire des visiteurs (« faux reset »)
 import analytics as _analytics   # statistiques anonymes (questions, langues, zones)
 
@@ -318,7 +318,7 @@ def _visible_faces():
             st = json.load(f)
         if time.time() - st.get('ts', 0) > 3:
             return [], 0
-        faces = _visages.resolve(st.get('faces', []))
+        faces = st.get('faces', [])
         connus = sorted({x['name'] for x in faces if x.get('name', 'Inconnu') != 'Inconnu'})
         return connus, sum(1 for x in faces if x.get('name', 'Inconnu') == 'Inconnu')
     except (OSError, ValueError):
@@ -1253,6 +1253,10 @@ async def text_input_loop(ws):
 
         _vprint(f'[TEXTE] {text}')
         _recent_user_texts.append(text)
+        if text.strip() == _visages.CONSENT_OUI:
+            _visages.mark_consent()      # seul un TOUCHER vaut accord pour enregistrer un visage
+        elif text.strip() == _visages.CONSENT_NON:
+            _visages.clear_consent()
         _visitors.log('visiteur', text)
         globals()['_last_user_text'] = text   # bouton « Oui » de la tablette = vrai oui (SMS)
         # Texte tapé (terminal/tablette) : mêmes réveils d'outils endormis que la
@@ -1549,9 +1553,6 @@ async def face_greeting_loop(ws):
         now = time.time()
         fresh = now - state.get('ts', 0) <= _FACE_STALE_SECS
         faces = state.get('faces', []) if fresh else []
-        # Inscrits ayant accepté d'être reconnus (Supabase) : « Inconnu » → « Prénom Nom »,
-        # avant la mémoire des visiteurs → leur fiche porte leur nom, pas « V3 ».
-        faces = _visages.resolve(faces)
 
         for face in faces:
             face['_vid'] = _visitors.identify(face)
