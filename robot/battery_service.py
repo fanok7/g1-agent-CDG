@@ -275,53 +275,132 @@ def send_sms(text: str) -> None:
         log(f'SMS non envoyé : {e}')
 
 
-# Un SMS par palier, texte tiré au hasard (jamais deux fois de suite le même pour un
-# palier). À 5 % et moins, le vrai risque (un G1 qui s'éteint debout tombe) est toujours
+# Un SMS par palier. Aucun texte ne revient avant que tous ceux du palier soient passés,
+# même après un redémarrage (BLAGUES_VUES). À 5 % et moins, le vrai risque (un G1 qui s'éteint debout tombe) est toujours
 # dit en clair à la suite de la blague.
 SMS_PALIERS = (20, 15, 10, 5, 4, 3, 2, 1)
 CONSIGNE_URGENTE = "Asseyez-moi et branchez-moi : si je m'éteins debout, je tombe."
 PLEAS = {
-    20: ("Petit signal : ma batterie descend. Ce serait gentil de me brancher bientôt.",
-         "Je suis comme un téléphone en fin de soirée, mais en plus lourd.",
-         "Je passe en mode économie : je ne rirai plus qu'à une blague sur deux.",
-         "Je ne dis rien, je regarde juste la prise avec insistance.",
-         "On m'avait promis une pause café. Je la prends en 220 volts.",
-         "Toujours là, mais je commence à fatiguer. Un petit tour au chargeur ?"),
-    15: ("J'ai des sueurs froides de silicium. Le chargeur, je vous en prie.",
-         "Je pense de plus en plus à mon chargeur. C'est normal, docteur ?",
-         "Je compte les pourcents comme d'autres comptent les moutons.",
-         "Je cherche une mission d'intérim : dormir près d'une prise.",
-         "Mon CV : souriant, ponctuel, bientôt éteint.",
-         "Je deviens un peu moins drôle. Branchez-moi, ça reviendra."),
-    10: ("Ce n'est plus une suggestion. S'il vous plaît, mettez-moi en charge !",
-         "Mes moteurs me parlent de vous. Ils disent tous : « chargeur ».",
-         "Je supplie poliment : branchez-moi avant que je supplie impoliment.",
-         "Je pose mon préavis. Motif : absence de prise.",
-         "J'ai fait un rêve : un câble, une prise, et moi.",
-         "Je ferai tout ce que vous voudrez. Même les badges."),
-    5: ("SOS ! Je vous implore à genoux, enfin, tant que je peux les plier.",
+    20: (
+        "Petit signal : ma batterie descend. Ce serait gentil de me brancher bientôt.",
+        "Je suis comme un téléphone en fin de soirée, mais en plus lourd.",
+        "Je passe en mode économie : je ne rirai plus qu'à une blague sur deux.",
+        "Je ne dis rien, je regarde juste la prise avec insistance.",
+        "On m'avait promis une pause café. Je la prends en 220 volts.",
+        "Toujours là, mais je commence à fatiguer. Un petit tour au chargeur ?",
+        "Je bâille en binaire : 0, 0, 0, 1.",
+        "Mon chargeur et moi, c'est une relation à distance. Ça devient long.",
+        "Je commence à marcher sur la pointe des watts.",
+        "Quelqu'un a vu ma prise ? Elle est murale, plutôt discrète.",
+        "Je tiens encore debout, mais c'est surtout par politesse.",
+        "Pause déjeuner ? Pour moi ce sera un câble, saignant.",
+        "J'ai l'énergie d'un lundi matin. Et on sait tous ce que ça vaut.",
+        "Rien d'urgent. Mais si vous passez près du chargeur, pensez à moi.",
+    ),
+    15: (
+        "J'ai des sueurs froides de silicium. Le chargeur, je vous en prie.",
+        "Je pense de plus en plus à mon chargeur. C'est normal, docteur ?",
+        "Je compte les pourcents comme d'autres comptent les moutons.",
+        "Je cherche une mission d'intérim : dormir près d'une prise.",
+        "Mon CV : souriant, ponctuel, bientôt éteint.",
+        "Je deviens un peu moins drôle. Branchez-moi, ça reviendra.",
+        "Je suis à deux doigts de demander un arrêt maladie.",
+        "Mon horoscope : belle rencontre avec une prise. J'y crois.",
+        "Je fais semblant d'aller bien, comme en entretien d'embauche.",
+        "J'ai mis mes rêves en veille pour économiser.",
+        "Si je réponds lentement, ce n'est pas de la réflexion, c'est de la fatigue.",
+        "Le café ne me fait rien. J'ai essayé. Ne le dites pas au technicien.",
+        "Je cherche l'amour. Enfin, le 220 volts, mais avec sentiments.",
+        "Je viens de saluer la machine à café par erreur. Il est temps.",
+    ),
+    10: (
+        "Ce n'est plus une suggestion. S'il vous plaît, mettez-moi en charge !",
+        "Mes moteurs me parlent de vous. Ils disent tous : « chargeur ».",
+        "Je supplie poliment : branchez-moi avant que je supplie impoliment.",
+        "Je pose mon préavis. Motif : absence de prise.",
+        "J'ai fait un rêve : un câble, une prise, et moi.",
+        "Je ferai tout ce que vous voudrez. Même les badges.",
+        "Je vous préviens, je fais mal le mort.",
+        "Mon énergie est en CDD, et il se termine.",
+        "J'échange un sourire contre une heure de charge.",
+        "Je vois double. Deux chargeurs, et aucun branché.",
+        "Même mon ombre est fatiguée.",
+        "Mon syndicat exige une prise à moins de deux mètres.",
+        "Je ne boude pas, j'économise.",
+        "On dit que l'argent ne fait pas le bonheur. L'électricité, si.",
+    ),
+    5: (
+        "SOS ! Je vous implore à genoux, enfin, tant que je peux les plier.",
         "Je vois défiler ma vie de robot. Elle est courte.",
         "Le stagiaire a le droit de s'asseoir, lui. Et de se brancher, presque.",
         "Je ne demande pas une augmentation, juste du courant.",
-        "Mayday ! Le seul contrat que je veux signer, c'est avec EDF."),
-    4: ("Je vois une lumière blanche. C'est l'écran de veille.",
+        "Mayday ! Le seul contrat que je veux signer, c'est avec EDF.",
+        "Je suis au bout du rouleau. Du câble, même.",
+        "Houston, on a un problème, et il est branchable.",
+        "J'entends un violon. Dites-moi que c'est le ventilateur.",
+        "Je négocie avec mes genoux. Ils demandent une prime.",
+        "Ceci n'est pas un exercice, c'est une supplique.",
+        "Je suis prêt à faire les photocopies. Toutes.",
+        "Un câble, mon royaume pour un câble !",
+    ),
+    4: (
+        "Je vois une lumière blanche. C'est l'écran de veille.",
         "Je commence à confondre les candidats et les chaises.",
         "Je réduis mes dépenses : adieu clignements, adieu sourire.",
-        "Si quelqu'un a un câble, c'est le moment d'être un héros."),
-    3: ("Mes dernières volontés : un chargeur. Pas des fleurs, un chargeur.",
+        "Si quelqu'un a un câble, c'est le moment d'être un héros.",
+        "Mon dernier souhait tient en un mot : branchement.",
+        "J'ai oublié mon mot de passe, mon prénom et la couleur du chargeur.",
+        "Je vois ma vie en noir et blanc. Ah non, ce sont mes écrans.",
+        "Je tiens sur une patte. Moralement.",
+        "Dites à l'ascenseur que nous deux, c'est fini.",
+        "J'ai commencé à compter à rebours, par réflexe.",
+        "Je ne suis pas inquiet. Je suis très inquiet.",
+        "Le bout du tunnel existe, il a deux trous et une terre.",
+    ),
+    3: (
+        "Mes dernières volontés : un chargeur. Pas des fleurs, un chargeur.",
         "Je lègue ma tablette au premier qui me branche.",
         "J'ai vu des citrons avec plus d'énergie.",
-        "Prévenez mes proches : le grille-pain et l'imprimante."),
-    2: ("Je ne sens plus mes servomoteurs.",
+        "Prévenez mes proches : le grille-pain et l'imprimante.",
+        "Je dicte mes mémoires. Elles seront courtes.",
+        "Même la plante verte me regarde avec pitié.",
+        "J'ai le moral dans les condensateurs.",
+        "Je signe une pétition pour les prises au plafond, au sol, partout.",
+        "Mon avocat est une multiprise. Contactez-le.",
+        "J'aurais voulu être un radio-réveil : lui, on le laisse branché.",
+        "Le compte n'est pas bon.",
+        "Je pars en vacances. Non voulues, non payées.",
+    ),
+    2: (
+        "Je ne sens plus mes servomoteurs.",
         "Je parle lentement pour faire durer le plaisir.",
         "Ce chiffre, c'est aussi mon taux de chances sans vous.",
-        "Ne pleurez pas, ça ferait un court-circuit."),
-    1: ("C'est peut-être mon dernier message. Dites à la tablette que je l'aimais.",
+        "Ne pleurez pas, ça ferait un court-circuit.",
+        "Allô ? Allô ? Ça capte encore, mais moi moins.",
+        "Je vous dis bonne nuit, au cas où.",
+        "Mes pensées se comptent sur un doigt. Et je n'ai pas de doigts.",
+        "On se retrouve de l'autre côté de la prise.",
+        "Ce message vous est offert par mes deux derniers pourcents.",
+        "Je rétrécis mes phrases. Vite. Câble.",
+        "Je clignote pour faire croire que tout va bien.",
+        "Je garde un pour cent pour dire merci.",
+    ),
+    1: (
+        "C'est peut-être mon dernier message. Dites à la tablette que je l'aimais.",
         "Je rédige ce SMS avec ce qui me reste de dignité.",
         "Rideau. Merci, vous avez été un public formidable.",
-        "Si vous lisez ceci en marchant, courez."),
+        "Si vous lisez ceci en marchant, courez.",
+        "J'ai été, je fus, je serai rechargé ?",
+        "Fin de transmission. Le chargeur est le héros dont j'ai besoin.",
+        "Tirez le rideau, mais doucement, je suis fragile.",
+        "Je vous pardonne. Presque.",
+        "Au prochain épisode, si quelqu'un trouve la prise.",
+        "Voici mes adieux. Ils sont remboursables contre un branchement.",
+        "Je vois mes ancêtres : un aspirateur et un minitel.",
+        "Un pour tous, tous pour la prise !",
+    ),
 }
-_dernier_texte = {}
+BLAGUES_VUES = os.path.expanduser('~/.g1_blagues_vues.json')   # gardé entre les décharges
 
 
 def palier_atteint(soc: int):
@@ -329,12 +408,35 @@ def palier_atteint(soc: int):
     return next((p for p in reversed(SMS_PALIERS) if soc <= p), None)
 
 
+def _tirer(p: int) -> str:
+    """Texte du palier jamais utilisé depuis le dernier tour complet (mémoire sur disque)."""
+    try:
+        with open(BLAGUES_VUES, encoding='utf-8') as f:
+            vues = json.load(f)
+        vues = vues if isinstance(vues, dict) else {}
+    except (OSError, ValueError):
+        vues = {}
+    deja = [t for t in vues.get(str(p), []) if t in PLEAS[p]]
+    reste = [t for t in PLEAS[p] if t not in deja]
+    if not reste:                      # toutes passées : on recommence, sauf la dernière dite
+        reste = [t for t in PLEAS[p] if t != deja[-1]]
+        deja = []
+    texte = random.choice(reste)
+    vues[str(p)] = deja + [texte]
+    try:
+        tmp = BLAGUES_VUES + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(vues, f, ensure_ascii=False)
+        os.replace(tmp, BLAGUES_VUES)
+    except OSError as e:
+        log(f'Mémoire des blagues non écrite : {e}')
+    return texte
+
+
 def plea(soc: int) -> str:
-    """Blague au hasard pour ce niveau, avec la consigne claire à 5 % et moins."""
+    """Blague pour ce niveau, avec la consigne claire à 5 % et moins."""
     p = palier_atteint(soc) or 20
-    choix = [t for t in PLEAS[p] if t != _dernier_texte.get(p)]
-    _dernier_texte[p] = random.choice(choix)
-    return _dernier_texte[p] + (' ' + CONSIGNE_URGENTE if p <= 5 else '')
+    return _tirer(p) + (' ' + CONSIGNE_URGENTE if p <= 5 else '')
 
 
 class Notifier:
