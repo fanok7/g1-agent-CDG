@@ -16,6 +16,8 @@
 import threading
 import logging
 
+from robot import visage as _visage   # le visage suit les mêmes états que les LED
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -103,6 +105,7 @@ class LedManager:
         if etat not in COULEURS:
             logger.warning(f"[LED] État GPT inconnu : {etat}")
             return
+        _visage.etat(etat)
         with self._lock:
             self._etat_gpt = etat
             self._appliquer()

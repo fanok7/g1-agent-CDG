@@ -6,6 +6,7 @@ import sounddevice as sd
 from wav import play_pcm_stream
 from config import VOLUME_BOOST, AUDIO_OUTPUT, ECHO_GUARD_S
 import robot.hardware as hardware
+from robot import visage as _visage
 
 
 # ── Haut-parleur USB (Anker PowerConf) — config.AUDIO_OUTPUT='usb' ─────────────
@@ -29,11 +30,14 @@ class _UsbMixer:
         self._last_cb = time.time()
         mix = np.zeros(frames, dtype=np.int32)
         with self._lock:
-            for buf in self._bufs.values():
+            for source, buf in self._bufs.items():
                 n = min(len(buf) // 2, frames)
                 if n:
-                    mix[:n] += np.frombuffer(bytes(buf[:n * 2]), dtype=np.int16)
+                    morceau = np.frombuffer(bytes(buf[:n * 2]), dtype=np.int16)
+                    mix[:n] += morceau
                     del buf[:n * 2]
+                    if source == 'voix':
+                        _visage.volume(morceau)      # bouche du visage
         out = np.clip(mix, -32768, 32767).astype(np.int16)
         outdata[:] = out[:, None] if self.ch == 1 else np.repeat(out[:, None], self.ch, axis=1)
 

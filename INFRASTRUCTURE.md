@@ -194,3 +194,85 @@ modification du `.env`.
   sert de repère en attendant.
 - Modes `cdg`/`daneel` et tools hors périmètre (vision, tablette, agenda, emails,
   Spotify) : non touchés par `--engine local`, comme prévu dès le départ.
+
+## Surveillance batterie au boot (depuis le 2026-11-20)
+
+`robot/battery_service.py`, service système **`g1-battery`**, lancé **2 min après le
+boot** par `g1-battery.timer` et relancé s il plante. Il est **indépendant de
+l agent** : `main.py` reste lancé à la main.
+
+- **Page de veille** : quand aucun `main.py` ne tourne, il sert sur le port 8000
+  (celui de la tablette) une page « Robot en veille » avec le niveau de batterie.
+  Dès qu un `main.py` démarre, il libère le port en moins d une seconde ; la page
+  de veille se recharge alors sur la vraie interface. À l arrêt de l agent, la
+  veille revient seule.
+- **Alertes** : un **SMS à chaque pourcent perdu** sous `BATTERY_NOTIFY_PCT` (20, 19, 18… %),
+  une seule fois par valeur (une mesure qui oscille ne renvoie rien), aux numéros de
+  `BATTERY_ALERT_PHONE` (séparés par des virgules). **E-mail** (Gmail, même destinataire
+  que les alertes de chute, ou `BATTERY_ALERT_EMAIL`) seulement sous 20 % puis sous
+  `BATTERY_NOTIFY_CRIT_PCT` (10 %). Tout est réarmé par la mise en charge. L alerte
+  vocale reste celle de l agent (`battery_alert_loop`).
+- **Journal** : `~/g1_battery_log.csv` (une ligne par minute et à chaque début ou
+  fin de charge : %, courant en mA, en charge, agent lancé).
+
+| Action | Commande |
+|---|---|
+| État | `systemctl status g1-battery` |
+| Journal du service | `tail -f ~/g1_battery.log` |
+| Arrêter / relancer | `sudo systemctl stop g1-battery` / `sudo systemctl restart g1-battery` |
+| Ne plus lancer au boot | `sudo systemctl disable g1-battery.timer` |
+
+Fichiers : `scripts/g1-battery.service` et `scripts/g1-battery.timer`, installés
+dans `/etc/systemd/system/`.
+
+
+### Haut-parleur de secours : l'Anker (depuis le 2026-11-23)
+
+Le haut-parleur intégré du G1 ne joue plus rien, annonces du firmware comprises. Le
+même service refait ces annonces sur l'**Anker PowerConf**, que l'agent tourne ou non
+(`robot/annonces.py`, voix Piper locale) :
+
+- **changement de mode** (amorti, assis, debout verrouillé, marche…), lu une fois par
+  seconde par l'API documentée `GetFsmId` (lecture seule, aucune commande) ;
+- **mise en charge** (« Merci, je suis en charge. ») ;
+- **batterie faible** à 20, 15, 10 % puis sous 5 %, seulement agent arrêté (sinon
+  l'agent le dit lui-même).
+
+La sortie de l'Anker est exclusive : agent arrêté, le service joue la phrase lui-même ;
+agent lancé, il la dépose dans `/tmp/g1_annonces/` et `main.py` la joue
+(`consumer_loop`), micro coupé pendant la phrase. Phrases : `FSM_PHRASES` dans
+`robot/annonces.py`. Journal : lignes « Mode … → … » et « Annonce : … » dans
+`~/g1_battery.log`.
+
+### Micro de l'agent : caméra Ugreen, son brut (depuis le 2026-11-25)
+
+> Filtres **désactivés** (`MIC_DENOISE=0`) : ils dégradaient la transcription. Ce qui suit sur le
+> filtre décrit une option, pas le réglage en place.
+
+L'agent écoute le micro de la **caméra Ugreen** (tête du robot, branchée sur le Thor)
+au lieu de celui de l'Anker (son étouffé, rien au-dessus de 3,4 kHz). L'Anker reste le
+haut-parleur.
+
+- **Transport** : `robot/thor_mic.py` lance `arecord` sur le Thor par la liaison
+  `ssh thor` (rien d'installé sur le Thor), 48 kHz mono, blocs de 20 ms. Premier son en
+  0,25 s environ.
+- **Ventilation** : la caméra est près du ventilateur (souffle à -31 dBFS). Le filtre
+  `AntiVentilo` (`agent/denoise.py`) apprend en continu l'empreinte du souffle et la
+  retire (-6 à -11 dB), voix intacte. Il passe **avant** le seuil `MIC_RMS_THRESHOLD` :
+  sans lui, le souffle dépasserait le seuil en permanence.
+- **Écho** : la caméra entend l'Anker. Pendant que le robot parle et 0,3 s après, le
+  flux livre du silence.
+- **Panne** (à valider agent lancé) : Thor éteint ou caméra débranchée, retour sur l'Anker,
+  gardé jusqu'à la prochaine réouverture du micro (60 s au moins).
+
+Réglages (`.env`, lus au lancement de `main.py`) :
+
+| Variable | Valeurs |
+|---|---|
+| `MIC_SOURCE` | `ugreen` (caméra) ou `anker` (défaut si absent) |
+| `MIC_DENOISE` | `ventilo` (si absent avec la caméra), `dfn` (DeepFilterNet 3, modèle dans `models/`, non versionné), `0` (**en place**) |
+
+Avec `MIC_DENOISE=dfn` (réglage écarté), le modèle `models/deepfilternet3_streaming.onnx` est
+requis et non versionné (sha256 fe5eb64f..., source : huggingface.co/kimtos-labs/denoiser-dfn3).
+`DENOISE_ATTEN_DB=0` = sans limite. Retour en arrière complet : remettre aussi
+`MIC_RMS_THRESHOLD=600`.

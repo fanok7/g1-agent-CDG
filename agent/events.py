@@ -1,5 +1,6 @@
 from agent.parler_client import send_emotion
 import collections
+import queue
 import json, base64, asyncio, os, time, threading, re
 import sounddevice as sd
 import numpy as np
@@ -7,6 +8,7 @@ from robot.audio import (play_audio, find_microphone, reset_audio, usb_available
                          stream_voice, wait_voice_done, usb_clear)
 from robot.hardware import get_audio_client
 from robot.led_manager import led
+from robot import visage as _visage   # écrans du visage (Thor)
 from robot.gestures import execute_gesture
 from tools.registry import call as call_tool
 from tools.screenshot_tool import (send_image_email, FALL_RECIPIENT as _FALL_RECIPIENT,
@@ -22,7 +24,7 @@ import analytics as _analytics   # statistiques anonymes (questions, langues, zo
 try:
     from tablet_server.server import (push_chat, push_status, push_choices, push_lang,
                                        push_lang_user, push_assist_confirm,
-                                       push_session_reset)
+                                       push_session_reset, push_battery)
     _TABLET_AVAILABLE = True
 except Exception:
     _TABLET_AVAILABLE = False
@@ -339,8 +341,11 @@ def _turn_reminders() -> str:
                    "ne lui pose pas les questions dont la fiche donne la réponse.")
 
     if qui and now - t_id < 600:
-        out.append(f"Visiteur identifié dans la base : {qui} (déjà inscrit). Ne redemande JAMAIS son nom ; "
-                   f"s'il n'a pas encore été prévenu, propose de prévenir Samy.")
+        out.append(f"Visiteur identifié : {qui} (déjà inscrit). Ne redemande JAMAIS son nom ni sa date de naissance. "
+                   + (f"Sa fiche : {fiche} Pour toute question sur SES formations ou SON badge, réponds avec "
+                      f"cette fiche (à renouveler → oriente vers Samy ou le service formation), sans autre outil. "
+                      if fiche else "")
+                   + "S'il n'a pas encore été prévenu, propose de prévenir Samy.")
     if _config.ROBOT_MODE == "iinterim" and now - _filieres_asked_at < 120:
         out.append("Tu viens de proposer les filières : un mot qui ressemble à l'une d'elles est cette "
                    "filière (« fermier », « infirmière », « en fermier » → Soins infirmiers ; « sûr », "
@@ -460,11 +465,14 @@ def _maybe_reflex_gesture(text: str):
     """Gestes réflexes garantis par le CODE (le modèle surchargé les oublie) :
     salut quand le robot dit bonjour/au revoir, applaudissements quand il félicite."""
     low = (text or '').lower()
+    _visage.reaction(text)                 # expression brève du visage (désolé, content)
     if any(w in low for w in _GREETING_WORDS):
         _fire_gesture('saluer', min_gap=60.0)
     elif any(w in low for w in _CONGRATS_WORDS):
         _fire_gesture('applaudir')
 
+from agent import denoise as _denoise
+from robot import thor_mic as _thor_mic
 MICRO_INDEX, MICRO_SR = find_microphone()
 
 
@@ -493,7 +501,7 @@ async def send_audio_loop(ws):
     # ouvert, l'Anker a été débranché (voir la reconnexion plus bas).
     _last_cb = {'t': time.time()}
 
-    def cb(indata, frames, t, status):
+    def _cb_brut(indata, frames, t, status):
         _last_cb['t'] = time.time()
         data = indata[::2] if MICRO_SR == 48000 else indata
         samples = np.clip(data * 32767 * _config.MIC_GAIN, -32768, 32767).astype(np.int16)
@@ -539,6 +547,45 @@ async def send_audio_loop(ws):
         _debug_rec(samples)
         loop.call_soon_threadsafe(q.put_nowait, samples.tobytes())
 
+    # ── Filtre anti-bruit (agent/denoise.py, DeepFilterNet 3) ────────────────
+    # ~4 ms de calcul par 10 ms de son sur l'Orin : trop lourd pour le callback
+    # temps réel (risque de coupures). Le callback dépose donc le bloc brut dans
+    # une file, un thread le filtre puis appelle _cb_brut (seuil, pré-roll, envoi
+    # inchangés). Sans modèle, MIC_DENOISE=0 ou micro pas en 48 kHz : chemin
+    # direct comme avant. Si le thread prend du retard, on saute des blocs
+    # plutôt que d'accumuler du délai.
+    _dn = _denoise.get_denoiser()
+    if _dn is not None:
+        _dn.reset()
+    _dn_q = queue.Queue(maxsize=25)        # 25 × 20 ms = 0,5 s de marge
+    _dn_stop = threading.Event()
+
+    def _dn_worker():
+        while not _dn_stop.is_set():
+            try:
+                bloc = _dn_q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                propre = _dn.process(bloc[:, 0]).reshape(-1, 1)
+            except Exception as e:
+                print(f'[MICRO] Erreur du filtre anti-bruit ({e}) : bloc envoyé brut.')
+                propre = bloc
+            _cb_brut(propre, len(propre), None, None)
+
+    if _dn is not None:
+        threading.Thread(target=_dn_worker, daemon=True, name='micro-antibruit').start()
+
+    def cb(indata, frames, t, status):
+        if _dn is not None and MICRO_SR == _denoise.SR:
+            _last_cb['t'] = time.time()
+            try:
+                _dn_q.put_nowait(indata.copy())
+            except queue.Full:
+                pass
+            return
+        _cb_brut(indata, frames, t, status)
+
     # Retry court : à la reconnexion WS, cette boucle repart de zéro et retente
     # d'ouvrir le micro pendant que l'ancien flux (connexion précédente) finit
     # tout juste de se libérer côté ALSA (device exclusif) — sans retry, cette
@@ -550,10 +597,18 @@ async def send_audio_loop(ws):
         derniere_erreur = None
         for attempt in range(essais):
             try:
-                MICRO_INDEX, MICRO_SR = find_microphone()
-                s = sd.InputStream(samplerate=MICRO_SR, channels=1, dtype='float32',
-                                   device=MICRO_INDEX, blocksize=int(MICRO_SR * 0.02),
-                                   callback=cb)
+                if _thor_mic.actif() and not _thor_mic.en_panne():
+                    # Caméra Ugreen du Thor (robot/thor_mic.py), même callback que l'Anker.
+                    # En panne → l'Anker ci-dessous pendant 60 s.
+                    MICRO_INDEX, MICRO_SR = None, _thor_mic.SR
+                    s = _thor_mic.ThorMicStream(callback=cb)
+                    if attempt == 0:
+                        print('[MICRO] Source : micro de la caméra Ugreen (Thor).')
+                else:
+                    MICRO_INDEX, MICRO_SR = find_microphone()
+                    s = sd.InputStream(samplerate=MICRO_SR, channels=1, dtype='float32',
+                                       device=MICRO_INDEX, blocksize=int(MICRO_SR * 0.02),
+                                       callback=cb)
                 s.start()
                 _last_cb['t'] = time.time()
                 return s
@@ -648,6 +703,7 @@ async def send_audio_loop(ws):
                 'audio': base64.b64encode(chunk).decode()
             }))
     finally:
+        _dn_stop.set()
         if stream is not None:
             try:
                 stream.stop()
@@ -690,11 +746,11 @@ async def receive_events_loop(ws):
     # Nouvelle connexion OpenAI = conversation vide : aucun visiteur n'y est
     # chargé, face_greeting_loop rechargera la fiche de celui qui est devant.
     _visitors.on_new_session()
+    globals()['_identified'] = (None, 0.0, '')   # nouvelle session : aucune fiche héritée
+    globals()['_dit_inscrit_at'] = 0.0
 
     # Statut "écoute" poussé dès la connexion — sans ça, rien n'indique au
     # visiteur que le robot écoute avant la toute première réponse complète,
-    globals()['_identified'] = (None, 0.0, '')   # nouvelle session : aucune fiche héritée
-    globals()['_dit_inscrit_at'] = 0.0
     # ce qui pousse à répéter sa phrase (et confond le VAD sémantique en
     # retour, cf. délais de 70-90s observés en début de session).
     led.ecoute()
@@ -754,11 +810,11 @@ async def receive_events_loop(ws):
                 continue
             if transcript:
                 _recent_user_texts.append(transcript)
+                if _DIT_INSCRIT.search(transcript):
+                    globals()['_dit_inscrit_at'] = time.time()
                 _visitors.log('visiteur', transcript)
                 # Ferme le micro DÈS la transcription, pas seulement au premier delta
                 # audio (_set_responding(True) plus bas, idempotent) : entre la fin de
-                if _DIT_INSCRIT.search(transcript):
-                    globals()['_dit_inscrit_at'] = time.time()
                 # la transcription et le début de la réponse (1-3s de "réflexion"), le
                 # micro restait ouvert — un visiteur qui reparlait dans cette fenêtre se
                 # faisait transcrire et déclenchait un 2e tour pendant que le 1er était
@@ -1166,13 +1222,13 @@ async def receive_events_loop(ws):
                 _qui = _fiche[len('Inscrit : '):].split(',')[0].strip()
                 globals()['_identified'] = (_qui, time.time(), _fiche[:500])
                 _recent_user_texts.append(_qui)     # nom vérifié : valable pour signaler_visiteur
-            # Statistique : service sollicité + statut (ok/error). best-effort.
-            try:
-                _analytics.log_tool(name, _tool_status)
             elif name == 'verifier_visage' and _res.startswith('Vérifié : c\'est bien '):
                 _qui = _res[len("Vérifié : c'est bien "):].split(' (')[0]
                 globals()['_identified'] = (_qui, time.time(), '')
                 _recent_user_texts.append(_qui)
+            # Statistique : service sollicité + statut (ok/error). best-effort.
+            try:
+                _analytics.log_tool(name, _tool_status)
             except Exception:
                 pass
             # Mémoire du visiteur : les outils qui font avancer son dossier
@@ -1270,11 +1326,11 @@ async def text_input_loop(ws):
 
         _vprint(f'[TEXTE] {text}')
         _recent_user_texts.append(text)
+        if _DIT_INSCRIT.search(text):
+            globals()['_dit_inscrit_at'] = time.time()
         if text.strip() == _visages.CONSENT_OUI:
             _visages.mark_consent()      # seul un TOUCHER vaut accord pour enregistrer un visage
         elif text.strip() == _visages.CONSENT_NON:
-        if _DIT_INSCRIT.search(text):
-            globals()['_dit_inscrit_at'] = time.time()
             _visages.clear_consent()
         _visitors.log('visiteur', text)
         globals()['_last_user_text'] = text   # bouton « Oui » de la tablette = vrai oui (SMS)
@@ -1380,6 +1436,7 @@ async def battery_alert_loop(ws):
     d'assistance (l'IA est en sourdine, sa réponse serait jetée)."""
     from robot import battery
     derniere_alerte = 0.0
+    affiche = False   # dernier état envoyé à la tablette (False = rien envoyé)
     while True:
         await asyncio.sleep(5)
         try:
@@ -1388,6 +1445,15 @@ async def battery_alert_loop(ws):
             print(f'[BATTERIE] Lecture impossible : {e}', flush=True)
             await asyncio.sleep(55)
             continue
+        # Niveau affiché dans l'en-tête de la tablette, envoyé seulement s'il
+        # change (None = plus de données : l'indicateur se masque).
+        pour_tablette = None if etat is None else {'soc': etat[0], 'charging': etat[1]}
+        if _TABLET_AVAILABLE and pour_tablette != affiche:
+            try:
+                push_battery(pour_tablette)
+                affiche = pour_tablette
+            except Exception as e:
+                print(f'[BATTERIE] Envoi tablette impossible : {e}', flush=True)
         if etat is None:
             continue
         soc, en_charge = etat
@@ -1491,6 +1557,8 @@ async def _switch_visitor(ws, new_id) -> bool:
     # l'accueil déjà faites…) : celui du nouveau, pas celui du précédent.
     _recent_user_texts.clear()
     _recent_user_texts.extend(_visitors.user_texts(new_id)[-15:])
+    globals()['_identified'] = (None, 0.0, '')   # la fiche du visiteur précédent ne le suit pas
+    globals()['_dit_inscrit_at'] = 0.0
     deja_accueilli = any('rendez-vous' in h['t'].lower() and 'inscription' in h['t'].lower()
                          for h in (_visitors.get(new_id) or {}).get('history', [])
                          if h['r'] == 'robot')
@@ -1504,8 +1572,6 @@ async def _switch_visitor(ws, new_id) -> bool:
         pass
     if _TABLET_AVAILABLE:
         try:
-    globals()['_identified'] = (None, 0.0, '')   # la fiche du visiteur précédent ne le suit pas
-    globals()['_dit_inscrit_at'] = 0.0
             push_session_reset(_visitors.chat_for_tablet(new_id))
         except Exception as ex:
             print(f'[VISITEUR] Écran tablette non remis à zéro : {ex}')
