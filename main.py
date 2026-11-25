@@ -376,6 +376,10 @@ async def run():
     threading.Thread(target=_terminal_input_loop, daemon=True).start()
     threading.Thread(target=_start_tablet_server, daemon=True).start()
     threading.Thread(target=_open_tablet_display, daemon=True).start()
+    # Annonces du service g1-battery (changements de mode…) jouées sur l'Anker :
+    # le haut-parleur du G1 est en panne (robot/annonces.py).
+    from robot.annonces import consumer_loop as _annonces_loop
+    threading.Thread(target=_annonces_loop, daemon=True).start()
     # ── Infrastructure PERSISTANTE (indépendante de la connexion OpenAI) ──────
     # Vision + gestes tournent en continu comme tâches de fond : une reconnexion
     # de l'agent ne les coupe JAMAIS (pas de coupure caméra à chaque hoquet

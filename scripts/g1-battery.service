@@ -1,0 +1,20 @@
+# Surveillance batterie du G1, indépendante de l'agent (robot/battery_service.py) :
+# page de veille tablette quand main.py est éteint, alertes e-mail/SMS, journal CSV.
+# Démarré 2 min après le boot par g1-battery.timer (pas de WantedBy ici).
+#   sudo systemctl status g1-battery     état
+#   tail -f ~/g1_battery.log             journal du service
+#   ~/g1_battery_log.csv                 historique du niveau
+[Unit]
+Description=Surveillance batterie G1 (veille tablette, alertes, journal)
+After=network-online.target
+
+[Service]
+Type=simple
+User=unitree
+Environment=HOME=/home/unitree
+WorkingDirectory=/home/unitree/g1_agent_interim
+ExecStart=/usr/bin/python3.8 -u /home/unitree/g1_agent_interim/robot/battery_service.py
+Restart=always
+RestartSec=10
+StandardOutput=append:/home/unitree/g1_battery.log
+StandardError=append:/home/unitree/g1_battery.log

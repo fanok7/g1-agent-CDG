@@ -1,0 +1,11 @@
+# Lance g1-battery.service 2 min après le boot (carte de contrôle, eth0 et
+# Bluetooth de la tablette prêts). Activer : sudo systemctl enable --now g1-battery.timer
+[Unit]
+Description=Démarre la surveillance batterie G1 2 min après le boot
+
+[Timer]
+OnBootSec=2min
+Unit=g1-battery.service
+
+[Install]
+WantedBy=timers.target
