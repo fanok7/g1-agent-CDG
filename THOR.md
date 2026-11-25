@@ -5,6 +5,9 @@ l'**Orin NX** (celui qui fait tourner `main.py`, l'agent, le SDK Unitree) et la
 **Jetson Thor** (192.168.123.166), une seconde machine branchée en Ethernet sur
 le même réseau robot, utilisée uniquement pour sa puissance GPU.
 
+> **Caméras : voir [CAMERAS.md](CAMERAS.md), qui fait foi.** `face_id` utilise la ugreen,
+> le nez sert au regard (service `g1-visage`). La RealSense n'est **pas branchée**.
+
 ## Pourquoi
 
 L'Orin NX n'a pas de `onnxruntime` GPU fonctionnel : aucun wheel précompilé ne
@@ -28,8 +31,8 @@ tourner l'agent (logs, logique, décisions).
 ┌─ Jetson THOR (192.168.123.166) ──────────────┐        ┌─ Jetson Orin NX (192.168.123.164) ─────────────┐
 │  Caméras branchées ICI physiquement :         │        │  main.py (agent, asyncio)                       │
 │   • UGREEN 2K (reconnaissance faciale + YOLO) │        │   ├─ hardware.init() (bras, audio, DDS eth0)    │
-│   • (HBVCAM : plus branchée)                  │        │   ├─ thor_remote.ensure_thor_vision_running()   │
-│   • (RealSense : restée sur l'Orin, inutilisée)│        │   │     └─ SSH (clé) → redémarre le service     │
+│   • (4 caméras : CAMERAS.md)                  │        │   ├─ thor_remote.ensure_thor_vision_running()   │
+│   • (RealSense : non branchée)                 │        │   │     └─ SSH (clé) → redémarre le service     │
 │                                                │        │   │        systemd sur la Thor, à chaque lancement│
 │  g1-face-id.service (systemd --user)          │        │   └─ _supervise(vision_server.py)                │
 │   vision/face_id/face_id.py                   │        │        vision/vision_server.py (Flask :8080)   │
@@ -62,7 +65,7 @@ tourner l'agent (logs, logique, décisions).
 | Composant | Où | Rôle |
 |-----------|-----|------|
 | `vision/face_id/face_id.py` | **Thor** | InsightFace (visages) + YOLO (objets), sur la même frame UGREEN 2K capturée une seule fois (voir CAMERA_IDS, où `UGREEN` est en tête). POST les résultats. |
-| `vision/realsense_remote_push.py` | ~~Thor~~ | **Hors service** : la D435I est restée branchée sur l'Orin NX et n'est plus utilisée. Service `g1-realsense-push` désactivé (il bouclait sur un crash, `pyrealsense2` ne voyant aucun device sur la Thor). |
+| `vision/realsense_remote_push.py` | ~~Thor~~ | **Hors service** : la D435I n'est pas branchée. Service `g1-realsense-push` désactivé (il bouclait sur un crash, `pyrealsense2` ne voyant aucun device sur la Thor). |
 | `vision/vision_server.py` | **Orin NX** | Ne fait plus AUCUNE inférence. Reçoit les POST, fusionne UGREEN+RealSense, écrit `/tmp/vision_state.json`, sert le stream MJPEG et `/detections`. |
 | `robot/thor_remote.py` | **Orin NX** | Appelé une fois au démarrage de `main.py` : SSH vers la Thor, redémarre les deux services systemd pour un état propre à chaque session. Best-effort (Thor injoignable ⇒ log, pas de crash). |
 

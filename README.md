@@ -1,12 +1,19 @@
-# G1 Agent Aéroportuaire 
+# G1 Agent — robot d'accueil vocal
 
-Model IA agent vocal d'accueil aéroportuaire, et plus spécifiquement pour Charles de Gaulle aéroport, tournant sur un robot humanoïde **Unitree G1 EDU** (ordinateur Jetson Orin NX).
+Agent vocal d'accueil tournant sur un robot humanoïde **Unitree G1 EDU** (ordinateur
+Jetson Orin NX). Trois personnages, choisis au lancement (`--mode`) :
 
-Seul le LLM est distant, l'audio du micro part en streaming vers l'**API OpenAI Realtime**, qui renvoie soit de l'audio à jouer, soit un appel de tool soit les deux. **Tout le reste — capture micro, lecture haut-parleur, vision, gestes, exécution des tools — tourne en local sur le Jetson.**
+| Mode | Personnage | Doc |
+|---|---|---|
+| `iinterim` (**par défaut**) | Accueil de l'agence d'intérim I-Interim | [IINTERIM.md](IINTERIM.md) |
+| `cdg` | « Charly », accueil passagers du Terminal 2F de Paris-CDG | prompt `SYSTEM_PROMPT_CDG` (`config.py`) |
+| `daneel` | Interprète français ⇄ chinois | prompt `SYSTEM_PROMPT_DANEEL` (`config.py`) |
+
+Seul le LLM est distant, l'audio du micro part en streaming vers l'**API OpenAI Realtime**, qui renvoie soit de l'audio à jouer, soit un appel de tool soit les deux. **Tout le reste (capture micro, lecture haut-parleur, gestes, exécution des tools) tourne en local sur le Jetson** ; la vision tourne sur une seconde Jetson (Thor).
 
 ```text
 ┌─ Cloud OpenAI ──────────────┐         ┌─ Jetson Orin NX (local) ──────────────┐
-│ gpt-realtime-mini           │◀──WSS──▶│ main.py (asyncio)                     │
+│ gpt-realtime-2.1-mini       │◀──WSS──▶│ main.py (asyncio)                     │
 │  • écoute l'audio micro     │ audio + │  • capture micro / joue le HP         │
 │  • décide les tool calls    │ events  │  • exécute les tools                  │
 │  • génère l'audio réponse   │         │  • supervise vision + librespot       │
@@ -30,9 +37,10 @@ Seul le LLM est distant, l'audio du micro part en streaming vers l'**API OpenAI 
 
 ## Documentation par fonctionnalité
 
-- **[TABLETTE.md](TABLETTE.md)** — écran tactile du robot : liaison USB (`adb reverse`),
-  serveur SSE, interface, **dépannage et pistes d'évolution.** À lire avant toute
-  intervention sur la tablette.
+- **[TABLETTE.md](TABLETTE.md)** — écran tactile du robot : liaison **Bluetooth** (USB en
+  secours), une page par mode (`iinterim.html`, `cdg.html`, `daneel.html`), appli
+  **G1 Link** de reconnexion, serveur SSE, **dépannage et pistes d'évolution.** À lire
+  avant toute intervention sur la tablette.
 - **[DASHBOARD.md](DASHBOARD.md)** — dashboard de télémétrie Streamlit : lancement,
   lecture, export Excel. **Mode d'emploi complet.**
 - **[STATISTIQUES.md](STATISTIQUES.md)** — la télémétrie côté données (ce qui est
@@ -42,8 +50,10 @@ Seul le LLM est distant, l'audio du micro part en streaming vers l'**API OpenAI 
   procédure de **changement de compte Daily**.
 - **[THOR.md](THOR.md)** — vision déportée sur la Jetson Thor : services systemd,
   endpoints de push, diagnostic. **À lire avant toute intervention sur la vision.**
-- **[INFRASTRUCTURE.md](INFRASTRUCTURE.md)** — réseau, machines, services.
-- **[IINTERIM.md](IINTERIM.md)** — le métier côté agence d'intérim.
+- **[INFRASTRUCTURE.md](INFRASTRUCTURE.md)** — réseau, machines, services, dont la
+  **surveillance batterie** (`g1-battery` : page de veille, SMS, journal).
+- **[IINTERIM.md](IINTERIM.md)** — le métier côté agence d'intérim : arbre d'accueil,
+  reconnaissance des candidats (avec accord), mémoire des visiteurs, garde-fous, tools.
 
 Deux dossiers ne contiennent **pas** de doc vivante :
 
@@ -114,9 +124,12 @@ messages d'erreur au démarrage — **ils sont attendus, il n'y a rien à corrig
 
 | Matériel | État | Conséquence |
 |---|---|---|
-| Micro **Anker PowerConf** | branché, en service | Remplace le Cubilux cité dans d'anciennes docs |
-| Caméra **UGREEN 2K** | sur la **Thor** | Seule caméra active (visages + objets) |
-| Caméra **RealSense D435I** | restée sur l'Orin, **push désactivé** | `/tmp/latest_realsense.jpg` n'est plus écrit → **`scanner_billet` est sans source** |
+| Micro **Anker PowerConf** | branché, en service, **micro ET haut-parleur** | Remplace le Cubilux cité dans d'anciennes docs. `AUDIO_OUTPUT='usb'` : toute la voix sort par l'Anker |
+| **Haut-parleur intégré** du G1 | **muet** depuis le firmware 1.5.6 | Le robot n'a plus de voix si l'Anker est débranché |
+| **Carte de contrôle** | **remplacée** le 2026-11-16 | Calibration IMU refaite. Le **mode actif** (marche) reste **en panne** (voir `G1_situation_panne_2026-11-17.md`, hypothèse `basic_demarcate`) : ne pas passer en mode actif sans `~/g1_guardian.py` lancé avant |
+| **Batterie** | lue sur `rt/lf/bmsstate` | Niveau affiché sur la tablette, alerte vocale à 15 % (agent), SMS dès 20 % (`g1-battery`) |
+| **4 caméras** sur la Thor | en service | ugreen, nez, main gauche, main droite : voir [CAMERAS.md](CAMERAS.md) |
+| Caméra **RealSense D435I** | **non branchée** | `/tmp/latest_realsense.jpg` n'est plus écrit → **`scanner_billet` est sans source** |
 | **Mains Inspire** RH56E2 | **démontées** | `Connection to (192.168.123.21x, 6000) failed: timed out` au démarrage — sans gravité. Gestes de doigts (RPS, `hand_idle`) inopérants |
 | Détection **chute / feu** | code complet mais **commenté** dans `main.py` | Aucune alerte ne partira tant que les 4 lignes ne sont pas décommentées |
 
@@ -151,10 +164,14 @@ L'agent s'appuie sur **deux interpréteurs Python séparés** sur le Jetson, cha
 
 | Interpréteur | Chemin | Rôle | Pourquoi séparé |
 |--------------|--------|------|-----------------|
-| **Python 3.8 système** | `/usr/bin/python3.8` | `main.py`, `vision_server.py`, détection chute/feu | Seule version compatible avec le SDK Unitree (DDS) et le runtime TensorRT |
-| **Python miniconda** | `/home/unitree/miniconda3/bin/python3` | `face_id.py` (reconnaissance faciale) | InsightFace requiert CUDA/onnxruntime-gpu, indisponible en 3.8 système |
+| **Python 3.8 système** | `/usr/bin/python3.8` | `main.py`, `vision_server.py`, `robot/battery_service.py`, détection chute/feu | Seule version compatible avec le SDK Unitree (DDS) et le runtime TensorRT |
+| **Python miniconda** | `/home/unitree/miniconda3/bin/python3` | outils annexes (`g1_boot_watch.py`…) | Historique : `face_id.py` y tournait avant son déplacement sur la Thor |
 
-`main.py` lance et supervise `face_id.py` en sous-processus avec le bon interpréteur — tu n'as jamais à jongler entre les deux à la main.
+> ⚠️ **La reconnaissance faciale (`face_id.py`, InsightFace + YOLO) tourne sur la Jetson
+> Thor**, pas sur l'Orin : `main.py` la démarre à distance
+> (`robot/thor_remote.ensure_thor_vision_running`) et ne reçoit que ses résultats. Les
+> étapes 2 et 3 ci-dessous ne concernent plus que l'ancienne installation sur l'Orin ;
+> l'installation actuelle est décrite dans [THOR.md](THOR.md).
 
 ### 1. Dépendances Python de l'agent (3.8 système)
 
@@ -217,7 +234,23 @@ SPOTIFY_CLIENT_ID=      # musique
 SPOTIFY_CLIENT_SECRET=
 DAILY_API_KEY=          # appel d'assistance (salon Daily.co) — aujourd'hui dans ~/.env
 ASSIST_AUDIO=robot      # 'robot' (défaut) ou 'tablette' — voir ASSISTANCE.md
+SUPABASE_URL=           # dossiers de l'agence (formation, badges, intérimaires)
+SUPABASE_SERVICE_KEY=
+SMS_GATEWAY_URL=        # passerelle SMS (signaler_visiteur, alertes batterie)
+SMS_GATEWAY_USER=
+SMS_GATEWAY_PASS=
+SMS_GATEWAY_DEVICE_ID=
+SMS_SAMY_PHONE=         # destinataire des SMS visiteurs
+BATTERY_ALERT_PHONE=    # alertes batterie : un ou plusieurs numéros, séparés par des virgules
+BATTERY_ALERT_EMAIL=    # facultatif (défaut : destinataire des alertes de chute)
 ```
+
+Autres réglages facultatifs (valeurs par défaut dans `config.py`) : `BATTERY_ALERT_PCT`
+(15, alerte vocale), `BATTERY_NOTIFY_PCT` / `BATTERY_NOTIFY_CRIT_PCT` (20 / 10, SMS et
+e-mail), `VISITOR_MEMORY_S`, `VISITOR_SWITCH_ABSENT_S`, `VISITOR_SWITCH_STABLE_S`
+(mémoire des visiteurs), `MIC_PRESENCE_HOLD_S`, `GREET_MEMORY_S`.
+
+> Le `.env` contient des secrets : droits **600** (lisible par `unitree` seulement).
 
 > `config.py` charge le `.env` du repo **puis** `~/.env` : les deux emplacements
 > fonctionnent, mais en cas de doublon **c'est celui du repo qui gagne** (`load_dotenv`
@@ -230,9 +263,9 @@ lancement**, via `--mode` :
 
 | Mode | Flag | Usage |
 |------|------|-------|
-| **I-Interim** | `--mode iinterim` | Accueil agence intérim — agenda (RDV déjà pris), prise de RDV en self-service (QR Google Calendar), formations/badges CORSUR, Gmail, transport IDF |
-| **CDG** | `--mode cdg` | Accueil Terminal 2F CDG — vols temps réel, Google Maps, transport IDF |
-| **Daneel** | `--mode daneel` | Interprète français⇄chinois — traduit au lieu de répondre. N'expose que 3 tools, et ne lance ni vision ni face_id |
+| **I-Interim** | `--mode iinterim` | Accueil agence intérim : RDV déjà pris, intérimaires inscrits, triage des candidats, SMS à Samy, formations/badges, Gmail. Toujours en français. Pas de prise de nouveau RDV sur place. Page tablette `iinterim.html` |
+| **CDG** | `--mode cdg` | « Charly », Terminal 2F CDG : vols temps réel, Google Maps, hôtels, transport IDF, multilingue. Page tablette `cdg.html` |
+| **Daneel** | `--mode daneel` | Interprète français ⇄ chinois : traduit au lieu de répondre, aucun tool, pas de salutation proactive. Page tablette `daneel.html` (sous-titres seuls) |
 
 Sans `--mode`, `main.py` retombe sur `DEFAULT_MODE` codé en haut de `config.py`
 (aujourd'hui `"iinterim"`) — modifiable directement si tu préfères ne jamais avoir à passer le
@@ -267,38 +300,36 @@ Au démarrage, la console affiche le lien de l'écran :
 
 ### Vérifier que la tablette suit
 
-```bash
-adb devices                 # 0123456789ABCDEF   device
-adb reverse --list          # UsbFfs tcp:8000 tcp:8000
-curl -s localhost:8000/ping # {"ok":true}
-```
-
-Détails, pannes et évolutions : **[TABLETTE.md](TABLETTE.md)**.
-
-### L'autre mode de démarrage
-
-**Auto-start** — `main.py` démarré au boot par systemd et relancé s'il plante (installe
-aussi la synchro NTP, indispensable au TLS) :
+La tablette est reliée **en Bluetooth** (réseau `pan0`, robot = `192.168.50.1`) :
 
 ```bash
-bash scripts/installer_autostart.sh     # une seule fois, demande le sudo
-
-systemctl status g1-main                # état
-journalctl -u g1-main -f                # logs
-sudo systemctl restart g1-main          # redémarrer
-sudo systemctl disable --now g1-main    # revenir au mode manuel
+ip -br link | grep bnep          # bnep0 présent = tablette connectée
+cat /var/lib/misc/dnsmasq.leases # adresse donnée à la tablette (192.168.50.x)
+curl -s localhost:8000/ping      # {"ok":true} = agent vivant
 ```
+
+Quand l'agent est arrêté, le port 8000 est tenu par le **service batterie**, qui affiche
+« Robot en veille » sur la tablette : `curl -s localhost:8000/api/battery` répond alors
+`{"standby": true, ...}`. Détails, pannes et évolutions : **[TABLETTE.md](TABLETTE.md)**.
+
+### Pas de démarrage automatique de l'agent
+
+**L'agent se lance à la main** (choix du 2026-11-20). Le script
+`scripts/installer_autostart.sh` (service `g1-main`) existe encore mais **ne doit pas
+être installé**. Seule la surveillance batterie démarre seule au boot.
 
 ### Services annexes
 
 | Service | Rôle | État |
 |---------|------|------|
-| `adb-reverse-tablet` | Maintient le tunnel USB vers la tablette (port 8000) | actif au boot |
+| `g1-battery` (+ `g1-battery.timer`) | Batterie : page de veille tablette, SMS/e-mail, journal CSV | lancé **2 min après le boot** |
+| `bt-nap-pan0`, `dnsmasq-pan0`, `pan0-net`, `bt-agent` | Réseau Bluetooth de la tablette (serveur, DHCP, NAT + pare-feu, appairage) | actifs au boot |
+| `adb-reverse-tablet` | Tunnel USB vers la tablette (secours si le Bluetooth ne marche pas) | actif au boot |
 | `g1-dashboard` | Superviseur ESP32 `dashboard.py` (Flask, port 8888) | actif au boot |
-| `g1-main` | `main.py` au boot (port 8000) | fichier fourni, **non installé** |
+| `g1-main` | `main.py` au boot | fichier fourni, **à ne pas installer** |
 
 ```bash
-for s in adb-reverse-tablet g1-dashboard g1-main; do
+for s in g1-battery g1-battery.timer bt-nap-pan0 dnsmasq-pan0 pan0-net adb-reverse-tablet g1-dashboard; do
   printf "%-22s %s / %s\n" "$s" "$(systemctl is-enabled $s 2>&1)" "$(systemctl is-active $s 2>&1)"
 done
 ```
