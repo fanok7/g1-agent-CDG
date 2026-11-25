@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>i-intérim — Accueil</title>
+<title>i-intérim · Accueil</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap');
 
@@ -64,6 +64,21 @@
   #logo-mark {
     height: clamp(52px, 7.5vh, 74px); width: auto; display: block;
   }
+  /* Niveau de batterie (en-tête, sous le titre) : poussé par le robot via SSE. */
+  #header-right { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
+  #battery { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text-secondary);
+    font-size: clamp(0.8rem, 1.6vh, 0.95rem); font-variant-numeric: tabular-nums; }
+  #battery[hidden] { display: none; }
+  #battery .bat-body { display: block; position: relative; width: 30px; height: 15px; border: 2px solid currentColor; border-radius: 4px; padding: 1px; }
+  #battery .bat-body::after { content: ""; position: absolute; right: -5px; top: 3px; width: 3px; height: 5px; border-radius: 0 2px 2px 0; background: currentColor; }
+  #battery .bat-fill { display: block; height: 100%; border-radius: 1px; background: currentColor; transition: width var(--t-base) var(--ease); }
+  #battery .bat-bolt { display: none; }
+  #battery.charging { color: var(--state-speak); }
+  #battery.charging .bat-bolt { display: inline; }
+  #battery.low { color: var(--state-think); }
+  #battery.crit { color: #e03131; }
+  #battery.crit .bat-fill { animation: bat-blink 1.2s ease-in-out infinite; }
+  @keyframes bat-blink { 50% { opacity: .25; } }
   #header-title {
     justify-self: end; text-align: right; font-weight: 600; min-width: 0; overflow: hidden;
     font-size: clamp(0.68rem, 1.2vw, 0.85rem); color: var(--text-secondary);
@@ -463,6 +478,20 @@
   @media (prefers-reduced-motion: reduce) {
     * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   }
+  /* ── Clavier Android ouvert : la page (Fully, mode « resize ») tombe à ~270 px
+     de haut et la carte de conversation était écrasée à 0 px — on écrivait sans
+     rien voir. En-tête et pied de page se replient, la conversation reste lisible. */
+  @media (max-height: 480px) {
+    #app { padding: 8px 14px; gap: 8px; }
+    #header, #rating-footer { display: none; }
+    #main { gap: 8px; }
+    #main-card { border-radius: 18px; min-height: 90px; }
+    .card-view { padding: 12px 18px; }
+    #chat-view { gap: 8px; }
+    #choice-buttons { gap: 12px; }
+    #choice-buttons button { padding: 8px 26px; font-size: 1rem; min-width: 110px; box-shadow: none; }
+    #free-text-input, #free-text-send { padding-top: 8px; padding-bottom: 8px; }
+  }
 </style>
 </head>
 <body>
@@ -477,9 +506,12 @@
           <div class="gear">⚙</div>
           <div class="mouth"></div>
         </div>
-        <span id="ai-label">Écoute...</span>
+        <span id="ai-label">Je vous écoute</span>
       </div>
-      <div id="header-title">Accueil i-intérim</div>
+      <div id="header-right">
+        <div id="header-title">Accueil i-intérim</div>
+        <div id="battery" hidden role="img" aria-label="Batterie"><span class="bat-bolt">⚡</span><span class="bat-body"><span class="bat-fill"></span></span><span class="bat-pct"></span></div>
+      </div>
     </header>
 
     <main id="main">
@@ -487,10 +519,10 @@
         <div id="chat-view" class="card-view"></div>
         <div id="call-view" class="card-view">
           <div class="call-halo"><div class="call-core" id="call-icon">📞</div></div>
-          <p class="call-title" id="call-title">En attente d'un responsable…</p>
+          <p class="call-title" id="call-title">J'appelle un conseiller…</p>
           <p class="call-sub" id="call-motif"></p>
-          <p class="call-hint" id="call-hint">Ne quittez pas, un agent va vous répondre.</p>
-          <button id="call-hangup" type="button">✖ Raccrocher</button>
+          <p class="call-hint" id="call-hint">Restez devant moi, il arrive en ligne.</p>
+          <button id="call-hangup" type="button">Raccrocher</button>
           <div id="call-audio"></div>
         </div>
         <div id="idle" class="card-view is-active">
@@ -513,7 +545,7 @@
             </svg>
           </div></div>
           <p class="idle-title">Bienvenue chez i-intérim</p>
-          <p class="idle-sub">Dites-moi ce qui vous amène, ou touchez une option ci-dessous</p>
+          <p class="idle-sub">Dites-moi ce qui vous amène, ou touchez un bouton ci-dessous.</p>
           <div class="idle-menu" id="idle-menu"></div>
           <div class="idle-langs" id="idle-langs"></div>
           <div class="dot"></div>
@@ -570,17 +602,17 @@
       <div id="choice-buttons"></div>
 
       <form id="free-text-form">
-        <input type="text" id="free-text-input" autocomplete="off" placeholder="Tapez votre réponse...">
+        <input type="text" id="free-text-input" autocomplete="off" placeholder="Écrivez votre message…">
         <button type="submit" id="free-text-send">➤</button>
       </form>
 
       <div id="rating-footer">
         <div class="rating-block">
-          <span class="label">Votre avis&nbsp;:</span>
+          <span class="label">Ma réponse vous a aidé&nbsp;?</span>
           <div class="stars" id="stars-container">
             <span data-score="5">★</span><span data-score="4">★</span><span data-score="3">★</span><span data-score="2">★</span><span data-score="1">★</span>
           </div>
-          <div id="rating-merci">Merci ! ✔️</div>
+          <div id="rating-merci">Merci !</div>
         </div>
         <div class="footer-actions">
           <button id="assist-btn" type="button" title="Assistance" class="assist">🆘</button>
@@ -592,7 +624,7 @@
     </main>
   </div>
 
-  <div id="status">déconnecté</div>
+  <div id="status"></div>
   <div id="toast"></div>
 
   <!-- Avertissement avant de lancer un appel d'assistance : évite les
@@ -627,13 +659,13 @@ const choiceButtonsEl = document.getElementById('choice-buttons');
 // Le robot pousse la langue détectée ({"lang":"en"}) ; l'écran bascule tous
 // ses textes. Repli anglais pour une langue non listée, français par défaut.
 const I18N = {
-  fr: { ecoute:'Écoute...', reflechit:'Réfléchit...', parle:'Parle...',
+  fr: { ecoute:'Je vous écoute', reflechit:'Je réfléchis…', parle:'Je vous réponds…',
         headerTitle:"Accueil i-intérim", idleTitle:'Bienvenue chez i-intérim',
-        idleSub:'Dites-moi ce qui vous amène, ou touchez une option ci-dessous',
-        captionEmpty:'La conversation apparaîtra ici.', ratingLabel:'Votre avis :',
-        merci:'Merci ! ✔️', qrText:'Scannez pour enregistrer cette liste dans vos notes',
+        idleSub:'Dites-moi ce qui vous amène, ou touchez un bouton ci-dessous.',
+        captionEmpty:'La conversation apparaîtra ici.', ratingLabel:'Ma réponse vous a aidé ?',
+        merci:'Merci !', qrText:'Scannez pour enregistrer cette liste dans vos notes',
         qrPlan:"Scannez pour ouvrir l'itinéraire dans Google Maps sur votre téléphone",
-        valider:'Valider', aucunCreneau:'Aucun créneau disponible ce jour-là.', tapezReponse:'Tapez votre réponse...' },
+        valider:'Valider', aucunCreneau:'Aucun créneau ce jour-là. Touchez la flèche pour voir le jour suivant.', tapezReponse:'Écrivez votre message…' },
   en: { ecoute:'Listening...', reflechit:'Thinking...', parle:'Speaking...',
         headerTitle:'Assistant robot', idleTitle:"Hello! I'm listening",
         idleSub:'Ask me your question out loud',
@@ -716,7 +748,7 @@ function setLang(code) {
 }
 
 // Libellés du menu d'accueil + texte de chargement (complète chaque langue).
-Object.assign(I18N.fr, { menuRdv:'Rendez-vous', menuInscrit:'Déjà inscrit', menuMission:'Recherche de mission', menuBadge:'Badge', loading:'Un instant…' });
+Object.assign(I18N.fr, { menuRdv:'Rendez-vous', menuInscrit:'Déjà inscrit', menuMission:'Recherche de mission', menuBadge:'Mon badge', loading:'Un instant…' });
 Object.assign(I18N.en, { menuHotel:'Hotels', menuRoute:'Directions', menuInfo:'Information', menuAssist:'Help', loading:'One moment…' });
 Object.assign(I18N.es, { menuHotel:'Hoteles', menuRoute:'Ruta', menuInfo:'Información', menuAssist:'Asistencia', loading:'Un momento…' });
 Object.assign(I18N.de, { menuHotel:'Hotels', menuRoute:'Route', menuInfo:'Information', menuAssist:'Hilfe', loading:'Einen Moment…' });
@@ -726,22 +758,22 @@ Object.assign(I18N.zh, { menuHotel:'酒店', menuRoute:'路线', menuInfo:'信�
 Object.assign(I18N.ja, { menuHotel:'ホテル', menuRoute:'ルート', menuInfo:'情報', menuAssist:'サポート', loading:'お待ちください…' });
 
 // Écran d'avertissement du bouton d'assistance (acTitle / acText / acGo / acCancel).
-Object.assign(I18N.fr, { acTitle:'Appeler un responsable ?', acText:"Ce bouton met en relation avec un responsable de l'agence i-intérim pour une aide réelle : mobilité réduite, urgence, ou besoin de parler directement à quelqu'un. Ne l'utilisez qu'en cas de besoin. Un responsable va vous répondre en direct.", acGo:'Oui, appeler', acCancel:'Annuler' });
-Object.assign(I18N.en, { acTitle:'Call a staff member?', acText:'This button connects you to a human airport agent for real help: reduced mobility, wheelchair, emergency. Use it only if you truly need it. A staff member will answer you live.', acGo:'Yes, call', acCancel:'Cancel' });
-Object.assign(I18N.es, { acTitle:'¿Llamar a un responsable?', acText:'Este botón le pone en contacto con un agente del aeropuerto para una ayuda real: movilidad reducida, silla de ruedas, emergencia. Úselo solo si lo necesita. Un responsable le atenderá en directo.', acGo:'Sí, llamar', acCancel:'Cancelar' });
-Object.assign(I18N.de, { acTitle:'Mitarbeiter rufen?', acText:'Diese Taste verbindet Sie mit einem Flughafenmitarbeiter für echte Hilfe: eingeschränkte Mobilität, Rollstuhl, Notfall. Nutzen Sie sie nur im Bedarfsfall. Ein Mitarbeiter antwortet Ihnen live.', acGo:'Ja, anrufen', acCancel:'Abbrechen' });
-Object.assign(I18N.it, { acTitle:'Chiamare un responsabile?', acText:"Questo pulsante ti mette in contatto con un agente dell'aeroporto per un aiuto reale: mobilità ridotta, sedia a rotelle, emergenza. Usalo solo se necessario. Un responsabile ti risponderà dal vivo.", acGo:'Sì, chiama', acCancel:'Annulla' });
-Object.assign(I18N.ar, { acTitle:'الاتصال بموظف؟', acText:'يوصلك هذا الزر بموظف بشري في المطار للحصول على مساعدة حقيقية: الحركة المحدودة، كرسي متحرك، حالة طارئة. استخدمه فقط عند الحاجة. سيرد عليك موظف مباشرة.', acGo:'نعم، اتصل', acCancel:'إلغاء' });
-Object.assign(I18N.zh, { acTitle:'呼叫工作人员？', acText:'此按钮将您与机场的人工客服连接，以获得真正的帮助：行动不便、轮椅、紧急情况。请仅在确实需要时使用。工作人员将实时回复您。', acGo:'是的，呼叫', acCancel:'取消' });
-Object.assign(I18N.ja, { acTitle:'係員を呼びますか？', acText:'このボタンは、移動が困難な方、車椅子、緊急時など、本当に助けが必要な場合に空港の係員につなぎます。必要な場合のみご利用ください。係員がその場で対応します。', acGo:'はい、呼ぶ', acCancel:'キャンセル' });
+Object.assign(I18N.fr, { acTitle:'Appeler un conseiller ?', acText:"Un conseiller de l'agence va vous répondre en direct. Utilisez ce bouton si vous avez besoin d'aide : mobilité réduite, urgence, ou envie de parler à une personne.", acGo:'Appeler un conseiller', acCancel:'Revenir' });
+Object.assign(I18N.en, { acTitle:'Call a staff member?', acText:"An advisor from the agency will answer you live. Use this button if you need help: reduced mobility, emergency, or you would like to talk to a person.", acGo:'Yes, call', acCancel:'Cancel' });
+Object.assign(I18N.es, { acTitle:'¿Llamar a un responsable?', acText:"Un asesor de la agencia le atenderá en directo. Use este botón si necesita ayuda: movilidad reducida, emergencia o ganas de hablar con una persona.", acGo:'Sí, llamar', acCancel:'Cancelar' });
+Object.assign(I18N.de, { acTitle:'Mitarbeiter rufen?', acText:"Ein Berater der Agentur antwortet Ihnen direkt. Nutzen Sie diese Taste, wenn Sie Hilfe brauchen: eingeschränkte Mobilität, Notfall oder Wunsch, mit einer Person zu sprechen.", acGo:'Ja, anrufen', acCancel:'Abbrechen' });
+Object.assign(I18N.it, { acTitle:'Chiamare un responsabile?', acText:"Un consulente dell'agenzia ti risponderà dal vivo. Usa questo pulsante se hai bisogno di aiuto: mobilità ridotta, emergenza o voglia di parlare con una persona.", acGo:'Sì, chiama', acCancel:'Annulla' });
+Object.assign(I18N.ar, { acTitle:'الاتصال بموظف؟', acText:"سيرد عليك مستشار من الوكالة مباشرة. استخدم هذا الزر إذا كنت بحاجة إلى مساعدة: حركة محدودة، حالة طارئة، أو رغبة في التحدث إلى شخص.", acGo:'نعم، اتصل', acCancel:'إلغاء' });
+Object.assign(I18N.zh, { acTitle:'呼叫工作人员？', acText:"中介的顾问将实时回复您。如需帮助，请使用此按钮：行动不便、紧急情况，或希望与真人交谈。", acGo:'是的，呼叫', acCancel:'取消' });
+Object.assign(I18N.ja, { acTitle:'係員を呼びますか？', acText:"派遣会社の担当者がその場で対応します。移動が困難な方、緊急時、または担当者と話したい場合にご利用ください。", acGo:'はい、呼ぶ', acCancel:'キャンセル' });
 
 // États de l'écran d'appel d'assistance (attente → communication établie).
-Object.assign(I18N.fr, { callWait:"En attente d'un responsable…", callWaitSub:'Ne quittez pas, un agent va vous répondre.', callOn:'Communication établie', callOnSub:'Un responsable est en ligne — parlez.' });
-Object.assign(I18N.en, { callWait:'Waiting for a staff member…', callWaitSub:'Please hold, an agent will answer.', callOn:'Connected', callOnSub:'A staff member is on the line — go ahead.' });
-Object.assign(I18N.es, { callWait:'Esperando a un responsable…', callWaitSub:'No cuelgue, un agente le responderá.', callOn:'Comunicación establecida', callOnSub:'Un responsable está en línea — hable.' });
-Object.assign(I18N.de, { callWait:'Warten auf einen Mitarbeiter…', callWaitSub:'Bitte warten, ein Agent antwortet.', callOn:'Verbindung hergestellt', callOnSub:'Ein Mitarbeiter ist dran — sprechen Sie.' });
-Object.assign(I18N.it, { callWait:'In attesa di un responsabile…', callWaitSub:'Attenda, un agente risponderà.', callOn:'Comunicazione stabilita', callOnSub:'Un responsabile è in linea — parli.' });
-Object.assign(I18N.ar, { callWait:'في انتظار مسؤول…', callWaitSub:'يرجى الانتظار، سيرد أحد الموظفين.', callOn:'تم إنشاء الاتصال', callOnSub:'المسؤول على الخط — تفضل بالتحدث.' });
+Object.assign(I18N.fr, { callWait:'J\'appelle un conseiller…', callWaitSub:'Restez devant moi, il arrive en ligne.', callOn:'Un conseiller vous écoute', callOnSub:'Vous pouvez lui parler.' });
+Object.assign(I18N.en, { callWait:'Waiting for a staff member…', callWaitSub:'Please hold, an agent will answer.', callOn:'Connected', callOnSub:'A staff member is on the line, go ahead.' });
+Object.assign(I18N.es, { callWait:'Esperando a un responsable…', callWaitSub:'No cuelgue, un agente le responderá.', callOn:'Comunicación establecida', callOnSub:'Un responsable está en línea, hable.' });
+Object.assign(I18N.de, { callWait:'Warten auf einen Mitarbeiter…', callWaitSub:'Bitte warten, ein Agent antwortet.', callOn:'Verbindung hergestellt', callOnSub:'Ein Mitarbeiter ist dran, sprechen Sie.' });
+Object.assign(I18N.it, { callWait:'In attesa di un responsabile…', callWaitSub:'Attenda, un agente risponderà.', callOn:'Comunicazione stabilita', callOnSub:'Un responsabile è in linea, parli.' });
+Object.assign(I18N.ar, { callWait:'في انتظار مسؤول…', callWaitSub:'يرجى الانتظار، سيرد أحد الموظفين.', callOn:'تم إنشاء الاتصال', callOnSub:'المسؤول على الخط، تفضل بالتحدث.' });
 Object.assign(I18N.zh, { callWait:'正在等待工作人员…', callWaitSub:'请稍候，客服将接听。', callOn:'已接通', callOnSub:'工作人员已在线，请讲话。' });
 Object.assign(I18N.ja, { callWait:'係員をお待ちください…', callWaitSub:'少々お待ちください、担当者が対応します。', callOn:'通話中', callOnSub:'係員が対応中です。お話しください。' });
 
@@ -753,7 +785,7 @@ Object.assign(I18N.ja, { callWait:'係員をお待ちください…', callWaitS
 // visible dans la barre du bas) fait déjà ça — inutile de le dupliquer.
 const IDLE_MENU = [
   ['menuRdv',     '📅', "J'ai un rendez-vous"],
-  ['menuInscrit', '📋', 'Je suis déjà inscrit chez i-interim'],
+  ['menuInscrit', '📋', 'Je suis déjà inscrit chez i-intérim'],
   ['menuMission', '💼', 'Je recherche une mission'],
   ['menuBadge',   '🪪', 'Je viens pour une question de badge'],
 ];
@@ -1154,6 +1186,10 @@ function sendResponse(text) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Admin-Token': ADMIN_TOKEN },
     body: JSON.stringify({ text }),
+  }).then(r => {
+    // 401 : main.py a été relancé et la page garde l'ancien jeton → les
+    // touchers étaient perdus en silence. On recharge pour reprendre le bon.
+    if (r.status === 401) location.reload();
   }).catch(err => console.error('Erreur envoi réponse:', err));
 }
 
@@ -1428,13 +1464,37 @@ resetIdleTimer();
 ['pointerdown', 'touchstart', 'keydown'].forEach(ev =>
   document.addEventListener(ev, resetIdleTimer, { passive: true }));
 
+// Clavier : en écrivant, on veut voir la Discussion (pas le menu d'accueil), et
+// le dernier message doit rester visible quand la page rétrécit / s'agrandit.
+document.getElementById('free-text-input').addEventListener('focus', () => {
+  if (viewMode === 'menu') setViewMode('chat');
+});
+new ResizeObserver(() => {
+  if (viewMode === 'chat') chatView.scrollTop = chatView.scrollHeight;
+}).observe(chatView);
+
 let _ignoreNextChoices = false;
 let _sseFails = 0;   // échecs de connexion SSE consécutifs (→ recharge si le serveur est durablement mort)
+
+// Niveau de batterie (en-tête). b = {soc, charging} ou null (inconnu → masqué).
+function setBattery(b) {
+  const el = document.getElementById('battery');
+  if (!el) return;
+  if (!b || typeof b.soc !== 'number') { el.hidden = true; return; }
+  const soc = Math.max(0, Math.min(100, Math.round(b.soc)));
+  el.hidden = false;
+  el.querySelector('.bat-fill').style.width = soc + '%';
+  el.querySelector('.bat-pct').textContent = soc + ' %';
+  el.classList.toggle('charging', !!b.charging);
+  el.classList.toggle('low', !b.charging && soc <= 30 && soc > 15);
+  el.classList.toggle('crit', !b.charging && soc <= 15);
+  el.setAttribute('aria-label', 'Batterie ' + soc + ' %' + (b.charging ? ', en charge' : ''));
+}
 
 function connect() {
   const es = new EventSource('/events');
   es.onopen = () => {
-    statusEl.textContent = 'connecté';
+    statusEl.textContent = '';
     _sseFails = 0;               // reconnexion réussie → on repart de zéro
     _ignoreNextChoices = true;   // ignore les boutons "restaurés" à la connexion (état serveur périmé)
   };
@@ -1451,6 +1511,7 @@ function connect() {
         setViewMode('menu');         // le robot est revenu à l'accueil
       }
     }
+    else if ('battery' in msg) { setBattery(msg.battery); }
     else if (msg.status) { setAiStatus(msg.status); }
     else if (msg.assist_confirm) { showAssistConfirm(msg.assist_confirm.motif, msg.assist_confirm.langue); }  // demande vocale → écran d'avertissement
     else if (msg.call) { startCall(msg.call); }          // mise en relation humaine
@@ -1484,7 +1545,7 @@ function connect() {
     }
   };
   es.onerror = () => {
-    statusEl.textContent = 'reconnexion...';
+    statusEl.textContent = 'Un instant, je me reconnecte…';
     es.close();
     _sseFails++;
     // Serveur durablement absent (main.py arrêté) → on RECHARGE la page au lieu de

@@ -1,189 +1,184 @@
-# G1 Agent — mode `iinterim` (résumé pour LLM)
+# G1 Agent — mode `iinterim` (agence I-Interim)
 
-Résumé factuel du personnage **I-Interim** de l'agent vocal G1, pour un LLM qui doit
-comprendre le comportement attendu sans lire le code. Source de vérité : `config.py`
-(`SYSTEM_PROMPT_IINTERIM` + blocs partagés), `main.py`. Pour l'architecture technique
-générale (hardware, tools, IPC), voir [CLAUDE.md](CLAUDE.md).
+Résumé factuel du personnage **I-Interim**, pour comprendre le comportement attendu
+sans lire le code. **Source de vérité : `config.py`** (`SYSTEM_PROMPT_IINTERIM` et ses
+blocs partagés), `agent/events.py` (réflexes et garde-fous codés) et les tools.
+Mis à jour le 2026-11-20.
 
 ## Identité et contexte
 
 - Robot humanoïde Unitree G1, agent d'accueil physique chez **I-Interim**, agence
-  d'intérim spécialisée sur **trois filières uniquement** : sûreté aéroportuaire, soins
-  infirmiers, conduite PL/bus.
-- Adresse : 15 rue des immeubles industriels, 75011 Paris. Horaires : lun-ven 8h30-18h.
-- **Samy** = directeur de l'agence, propriétaire du calendrier interrogé par les tools
-  agenda (nom explicitement exclu du flux de recherche de RDV visiteur — voir
-  `_OWNER_NAMES` dans `calendar_tool.py`). M. Hammami est cité comme second contact.
-- Le robot sert deux publics distincts avec des règles différentes : **visiteurs**
-  (candidats, personnes en visite) et **Samy / membres de l'agence** (accès agenda,
-  emails, dossiers formation/badge).
-- **Langue : toujours français**, quelle que soit la langue de l'interlocuteur — règle
-  spécifique à ce mode qui *remplace* la règle générale "réponds dans la langue de la
-  dernière phrase" (valable en mode `cdg`). Les visiteurs de l'agence sont considérés
-  exclusivement francophones.
-- Réponses courtes : **maximum 3 phrases**.
+  d'intérim sur **trois filières uniquement** : sûreté aéroportuaire, soins
+  infirmiers, conduite Poids Lourd ou bus.
+- Adresse et horaires : `config.AGENCE_ADRESSE`, `config.AGENCE_HORAIRES`
+  (15 rue des immeubles industriels, 75011 Paris ; lundi-vendredi 8h30-18h).
+- **Samy** = directeur, seul destinataire des SMS (`signaler_visiteur`) et
+  propriétaire de l'agenda. **M. Hammami** = autre contact. **Amine** = responsable IT
+  (problème de robot, tablette, informatique : orientation à l'oral seulement).
+- Deux publics : **visiteurs** (candidats, intérimaires) et **Samy / l'agence**
+  (agenda, e-mails, dossiers formation et badge). La voix de Samy est vérifiée côté
+  serveur (`agent/speaker_verify.py`) pour les tools d'agenda.
+- **Toujours en français**, quelle que soit la langue du visiteur
+  (`_LANGUE_TOUJOURS_FRANCAIS`). La tablette n'a pas de sélecteur de langue.
+- **3 phrases courtes maximum**, au masculin, vouvoiement, jamais d'écriture inclusive.
 
-## Activation
+## Lancement
 
 ```bash
 cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py --mode iinterim
 ```
 
-`--mode` fixe `ROBOT_MODE=iinterim` avant le premier `import config`. Sans `--mode`, le
-robot démarre en `cdg` (mode par défaut actuel), pas en `iinterim`.
+`iinterim` est le **mode par défaut** (`config.DEFAULT_MODE`) : sans `--mode`, le robot
+démarre aussi en i-intérim. L'agent se lance **à la main** (pas de démarrage
+automatique, choix du 2026-11-20). Seul le service batterie démarre au boot (voir
+INFRASTRUCTURE.md).
 
-## Arbre de décision — accueil visiteur
+| | Valeur |
+|---|---|
+| Modèle | `gpt-realtime-2.1-mini` (OpenAI Realtime), voix `marin` |
+| Transcription | `gpt-transcribe`, forcée en français, avec la dernière phrase du robot en contexte |
+| Réponse | déclenchée par le code sur la **transcription** (`create_response: False`), pas sur l'audio |
+| Interruption | aucune (le robot finit toujours sa phrase) |
 
-Simplifié le 2026-09-24 : la question RDV et la question "déjà inscrit" sont
-fusionnées en une seule question d'ouverture (au lieu de deux séquentielles),
-pour atteindre OBJET DE LA VISITE plus vite dans le cas courant (visiteur déjà
-connu de l'agence). Le filtrage filière/diplômes des nouveaux prospects est
-inchangé — c'est la fonction métier centrale, pas de la friction à retirer.
+## Arbre d'accueil
 
-Règles absolues transverses : **ne jamais deviner** une réponse ambiguë, inaudible, ou
-qui ne précise pas laquelle des options posées s'applique — reposer la question
-reformulée. Chaque question de l'arbre est **indépendante** : une réponse à une étape ne
-doit jamais être réutilisée pour trancher l'étape suivante. Suivre l'ordre strictement,
-sans sauter d'étape. **Rien sur la tablette pendant cet arbre** — aucun `proposer_choix`
-ni autre tool d'écran, tout à l'oral (la tablette reste pour transport/hôtels/infos à
-retenir, ailleurs dans le prompt).
+Ouverture (une seule fois par visiteur) : « Bonjour, bienvenue chez i-interim, je suis
+le robot d'accueil de l'agence ! », puis « Qu'est-ce qui vous amène aujourd'hui ? Un
+rendez-vous, une inscription déjà en cours, ou vous cherchez une mission ? ». Le
+visiteur peut aussi **toucher un bouton** de la tablette (Rendez-vous, Déjà inscrit,
+Recherche de mission, Mon badge) : le texte correspondant est envoyé comme s'il
+l'avait dit.
 
 ```
-"Bonjour, bienvenue chez i-interim" → "Avez-vous un rendez-vous, ou êtes-vous déjà
-                                        inscrit chez i-interim ?"
-(réponse imprécise, ex. juste "oui" → reposer "C'est pour un rendez-vous, ou vous
- êtes déjà inscrit ?" avant de trancher)
-│
-├─ RENDEZ-VOUS → "Avez-vous votre pièce d'identité et vos documents ?"
-│         ├─ OUI → aller à OBJET DE LA VISITE
-│         └─ NON → "Merci de revenir avec vos documents" → fin de l'échange (rien d'autre)
-│
-├─ DÉJÀ INSCRIT (sans RDV) → aller directement à OBJET DE LA VISITE
-│
-└─ NI L'UN NI L'AUTRE → "Cherchez-vous une mission en sûreté aéroportuaire,
-                          soins infirmiers, ou conduite PL/bus ?"
-                    (seules ces 3 filières EXACTES = oui ; tout métier proche/apparenté
-                     — BTP, sécurité privée hors aéroport, logistique, restauration,
-                     transport hors PL/bus... — compte comme NON, aucun rapprochement
-                     de sa propre initiative)
-                    ├─ NON → réponse nette et polie : l'agence ne recrute que sur ces
-                    │         3 filières, ne peut pas aider ici. Une seule phrase, pas
-                    │         d'excuse excessive, pas d'alternative proposée, pas
-                    │         d'invitation à revenir, PAS de formule d'expulsion
-                    │         ("quitter les locaux" interdit). Fin de l'échange.
-                    └─ OUI → "Vos diplômes/habilitations pour cette filière
-                              sont-ils à jour ?" (carte pro sûreté / diplôme IDE
-                              infirmier / permis PL-bus)
-                              ├─ OUI → dossier d'inscription à compléter, orientation
-                              │         vers un recruteur (quelqu'un de l'agence
-                              │         prend le relais physiquement)
-                              └─ NON → oriente vers formations partenaires (rester
-                                        général, ne pas inventer de nom d'organisme)
+1. RENDEZ-VOUS → pièce d'identité et documents ?
+   ├─ non → « Merci de revenir avec vos documents », fin
+   └─ oui → nom (sauf personne reconnue) → chercher_rdv_personne(nom)
+            ├─ RDV intérim (poste/filière) → PRÉVENIR SAMY → OBJET DE LA VISITE
+            └─ sinon → PRÉVENIR SAMY → « Samy va venir vous voir, je vous invite à patienter »
+
+2. DÉJÀ INSCRIT → nom (sauf personne reconnue) → verifier_visage(nom)
+   ├─ vérifié → fiche connue, rien d'autre à demander
+   └─ sinon → chercher_interimaire(prénom nom) (date de naissance SEULEMENT si homonymes)
+            ├─ trouvé → « vous êtes bien inscrit » (+ formations / badge si utile,
+            │           jamais de coordonnées) → PRÉVENIR SAMY (message avec l'état
+            │           des formations) → OBJET DE LA VISITE
+            └─ pas trouvé → le dire → PRÉVENIR SAMY
+
+3. RECHERCHE DE MISSION → filière + proposer_choix([Sûreté aéroportuaire, Soins
+   infirmiers, Conduite Poids Lourd ou bus, Autre])
+   ├─ autre filière → une phrase nette : l'agence ne recrute que sur ces trois, fin
+   └─ filière OK → « Vos diplômes/permis pour cette filière sont à jour ? »
+            ├─ oui → nom et prénom → « Je peux prévenir Samy… pour l'entretien ? »
+            │        → « Votre dossier d'inscription sera complété, un recruteur vous
+            │          recevra en entretien » → SMS seulement si oui
+            └─ non → orientation vers les formations partenaires (sans inventer d'organisme)
+
+4. BADGE → nom → renouvellement / nouvelle demande / autre → SMS à Samy directement
+   (accord implicite), pas d'OBJET DE LA VISITE. chercher_badge reste réservé à Samy.
 ```
 
-Nombre de questions avant OBJET DE LA VISITE : **1** (déjà inscrit, sans RDV, le cas
-courant), **2** (RDV + documents), inchangé à **2** avant refus/orientation pour un
-nouveau prospect (filière, puis diplômes) — contre 2/3/4 respectivement avant cette
-simplification.
+**PRÉVENIR SAMY** : « Je peux prévenir Samy de votre arrivée ? », posé **après** le nom,
+et `signaler_visiteur` **seulement après un oui explicite**. Donner son nom n'est pas
+un oui.
 
-### OBJET DE LA VISITE (une fois admis dans l'arbre ci-dessus)
+**OBJET DE LA VISITE** : une phrase qui annonce qui est prévenu, puis invitation à
+patienter. Complète le SMS seulement pour badge, entretien d'embauche et « autre »,
+et seulement si Samy a déjà été prévenu. Bulletin de paie ou document → accueil
+administratif ; formation ou visite médicale → service formation ; souci
+informatique → Amine (oral uniquement).
 
-Demander "Quel est l'objet de votre visite ?", puis annoncer verbalement (aucune action
-technique associée, c'est un humain qui prend le relais physiquement) :
+**Filières et documents** (connaissance du robot) : sûreté aéroportuaire (CV justifié,
+carte vitale, CNI, photo, RIB, CQP ASA, certification, carte pro, formations initiale /
+imagerie / hors imagerie + grille, DCA, cybersécurité) ; conduite PL ou bus (permis +
+formation transport) ; soins infirmiers (diplôme IDE).
 
-| Motif | Orientation |
-|---|---|
-| Renouveler un badge | prévenir Samy |
-| Bulletin de paie / récupérer un document | prévenir l'accueil administratif |
-| Entretien d'embauche | prévenir le recruteur concerné |
-| Formation / visite médicale | prévenir le service formation |
-| Autre | prévenir Samy ou M. Hammami |
+## Reconnaissance des personnes
 
-## Documents requis par filière (connaissance de référence du robot)
+Trois mécanismes distincts, à ne pas confondre :
 
-- **Sûreté aéroportuaire** : CV à jour (périodes sans activité justifiées), carte
-  vitale, carte d'identité, photo d'identité, RIB, CQP ASA, certification type, carte
-  pro, attestation formation initiale (tronc commun), attestation formation imagerie,
-  attestation formation hors imagerie + grille d'évaluation, DCA (Détection de
-  Comportements Atypiques), formation cybersécurité.
-- **Conduite PL/bus** : permis de conduire + formation transport.
-- **Médical (infirmiers)** : diplôme IDE.
-
-## Tools exposés à ce mode (import identique à `cdg` — 52 tools)
-
-`main.py` importe le même bloc de tools pour `iinterim` et `cdg` (seule la branche
-`daneel` restreint les imports). **Conséquence** : les tools mentionnés dans le prompt
-ci-dessous ne sont qu'un sous-ensemble de ce que le LLM peut réellement appeler — un
-tool importé mais non mentionné dans le prompt (ex. les tools Airlabs/vols, absents du
-rôle I-Interim) reste techniquement appelable si le modèle décide de l'utiliser.
-
-### Mentionnés explicitement dans le prompt IINTERIM
-
-| Tool | Usage dans ce mode |
-|---|---|
-| `executer_geste` / `relacher_bras` | Gestes physiques (saluer, serrer_main, calin, applaudir, tope_la, bisous, mains_levees, main_droite_levee, rayons_x, refus) |
-| `date_heure_actuelle` | Toute question d'heure/date — jamais inventée |
-| `recherche_web` | Question générale hors connaissance du robot |
-| `prendre_screenshot` | Sur demande explicite de photo/envoi d'image email |
-| `agenda_du_jour(date?)`, `prochain_rendez_vous(nombre?)`, `rdv_creneau(heure)`, `chercher_rdv_personne(nom)` | Réservés à l'usage de **Samy** (son agenda), pas pour le triage visiteur |
-| `chercher_formation(nom)` | Statut formation (FPI/FPHI/certifs/carte pro/expiration badge) — pour Samy/agence |
-| `chercher_badge(nom ou numero_badge)` | Dossier badge CORSUR — infos perso communiquées uniquement à Samy ou à l'intéressé après confirmation d'identité, jamais à un tiers |
-| `lire_emails_gmail` | Boîte mail de l'agence — réservé à Samy, jamais pour un visiteur |
-| `envoyer_email_gmail` | Envoi email agence — uniquement sur demande explicite de Samy, confirmation destinataire/objet/contenu avant l'appel |
-| `ce_que_je_vois`, `identifier_personne` | Vision (bloc `_VISION` partagé) — jamais de description sans appel tool réel |
-| Transport IDF (`prochains_departs_arret`, `calculer_itineraire`, `etat_trafic_idf`, `velib_a_proximite`, `itineraire_velo`) | Bloc `_TRANSPORT_IDF` partagé |
-| Spotify (`spotify_jouer`, `spotify_en_cours`, `spotify_controle`, `spotify_volume`) | Bloc `_SPOTIFY` — **seul mode** où ce prompt existe (les tools restent importés partout ailleurs mais rien n'invite à les utiliser en `cdg`) |
-| Tablette (`proposer_choix`, `definir_langue_ecran`, `afficher_texte_ecran`, `afficher_qr_ecran`, `afficher_plan_ecran`, `appeler_assistance`) | Bloc `_TABLETTE` partagé — voir TABLETTE.md / ASSISTANCE.md |
-
-⚠️ Note : le bloc `_TABLETTE` mentionne `definir_langue_ecran` pour adapter l'écran à la
-langue du visiteur, alors que ce mode force le robot à répondre **toujours en français** à
-l'oral — l'écran peut donc afficher une langue différente de celle parlée par le robot.
-
-Note aussi : `demander_saisie` (clavier tactile structuré, décrit dans CLAUDE.md pour le
-flux RDV) n'est **pas** mentionné dans le prompt IINTERIM actuel — le flux RDV candidat
-détaillé dans CLAUDE.md (§ Calendrier & RDV) ne fait pas partie de ce system prompt.
-
-### Importés mais non mentionnés dans ce prompt (appelables quand même)
-
-Vols Airlabs (7 tools), Google Maps (8 tools), `chercher_hotel`, `scanner_billet`,
-`serrer_main` (handshake capteur), `jouer_pfc`/`demarrer_pfc` (PFC), `etat_de_mon_corps`
-— tous actifs côté code mais absents du rôle métier I-Interim ; ne pas s'attendre à ce
-que le robot les propose spontanément.
-
-### Prise de nouveau RDV — DÉSACTIVÉE
-
-`creneaux_disponibles` et `creer_rdv` (`calendar_tool.py`) ainsi que leurs relais
-tactiles `afficher_qr_rdv_ecran`/`afficher_calendrier_rdv` sont désactivés depuis le
-2026-09-21 (`register()` commenté, code conservé). Un nouveau RDV ne se prend plus sur
-place.
-
-## Règles transverses (blocs partagés, héritées telles quelles)
-
-- Un seul tool à la fois (sauf `executer_geste` qui peut accompagner une réponse).
-- Erreur tool → "information indisponible", jamais de détail technique exposé.
-- Pas de liste ni de jargon technique à l'oral (API, JSON, caméra...).
-- Jamais de didascalie/geste entre parenthèses — tout texte généré est lu à voix haute.
-- Vision : jamais de description sans appel tool réel (pas de mémoire visuelle).
-- Assistance humaine (`appeler_assistance`) : uniquement quand un HUMAIN est
-  nécessaire (mobilité réduite, problème médical, détresse, bagage perdu, demande
-  explicite) — jamais pour une simple question à laquelle le robot peut répondre.
-  L'appel du tool est **obligatoire** pour faire apparaître l'écran de confirmation
-  tactile ; dire la phrase seule ne suffit pas.
-
-## Différences vs les deux autres modes
-
-| | `iinterim` | `cdg` (actif par défaut) | `daneel` |
+| Mécanisme | Ce qu'il fait | Données | Fichiers |
 |---|---|---|---|
-| Rôle | Accueil agence intérim + triage candidats | Accueil/sûreté Terminal 2F CDG | Interprète fr⇄zh |
-| Langue | Toujours français | Langue de la dernière phrase de l'interlocuteur | Traduit systématiquement dans l'autre langue |
-| Modèle Realtime | `gpt-realtime-mini-2025-12-15` | idem | `gpt-realtime-2.1-mini` |
-| Tools importés | 52 (bloc complet) | 52 (identique) | 3 seulement |
-| Vision/face_id | Actifs | Actifs | Désactivés |
-| Vols/Maps/Hôtel dans le prompt | Non | Oui (`_AIRLABS`, `_GOOGLEMAPS`, `_HOTEL`) | N/A |
-| Spotify dans le prompt | Oui | Non (tools importés mais pas suggérés) | N/A |
+| **Personnes connues** (`face_id`, Thor) | Reconnaît l'équipe par photo de référence et salue par le prénom | photos dans `vision/face_id/photos/` (Thor) | `vision/face_id/face_id.py` |
+| **Vérification des candidats** (avec accord) | Le visiteur **dit** son nom, le robot **vérifie** que le visage correspond à l'empreinte enregistrée pour ce nom (1:1, pas d'identification dans une liste) | empreinte (512 nombres, pas de photo), local, droits 600, effacée après 12 mois sans visite ou à la voix | `agent/visages.py`, `tools/face_enroll_tool.py` |
+| **Mémoire des visiteurs** (« faux reset ») | Range la conversation de chaque visiteur et la recharge s'il revient dans les 4 h | empreinte + échange, **en mémoire vive uniquement** (rien sur disque depuis le 2026-11-20 : perdu au redémarrage de l'agent) | `agent/visitors.py` |
 
-## Fichier source
+- **Enregistrement d'un candidat** : une fois son nom complet connu, le robot propose
+  une fois « Voulez-vous que je vous reconnaisse à votre prochaine visite ? ». Rien
+  n'est enregistré sans un toucher **« J'accepte »** sur la tablette
+  (`enregistrer_visage`, deux appels). « Oubliez mon visage » → `oublier_mon_visage`.
+- **Personne reconnue** : le robot ne lui demande jamais son nom et l'utilise partout.
+  Le prénom est relu en direct sur la caméra à chaque phrase ; s'il y a plusieurs
+  visages, le robot n'utilise un prénom que si la personne se présente.
+- **Changement de visiteur** : quand l'interlocuteur n'est plus vu depuis 10 s et
+  qu'une autre personne est au premier plan depuis 3 s, la conversation du modèle est
+  mise de côté (items supprimés, sans reconnexion), l'écran revient à l'accueil, et si
+  la personne a déjà une fiche, son échange est rechargé (« vous en étiez à… »). Un
+  accompagnant qui arrive à côté du visiteur ne déclenche rien. Réglages :
+  `VISITOR_MEMORY_S`, `VISITOR_SWITCH_ABSENT_S`, `VISITOR_SWITCH_STABLE_S`.
+- La mémoire des visiteurs reconnaît un visage parmi les visiteurs des dernières heures,
+  sans accord, mais **en mémoire vive seulement** (aucune empreinte sur disque sans
+  consentement). À mentionner dans l'analyse d'impact de l'agence.
+- **Fiche intérimaire en rappel** : quand `chercher_interimaire` ou `verifier_visage` a
+  retrouvé la personne, sa fiche (verdicts « valable / expirée / à renouveler » sur les
+  formations et le badge) reste dans les rappels tant qu'elle est devant le robot ; le
+  robot répond à ses questions sur SES formations sans autre tool. Fiche vidée au
+  changement de visiteur. Jamais de numéro de salarié, téléphone, e-mail ni adresse.
 
-Prompt complet : `config.py` → `SYSTEM_PROMPT_IINTERIM` (lignes ~204-262) + blocs
-partagés `_REGLES_TOOLS`, `_GESTES`, `_VISION`, `_TRANSPORT_IDF`, `_SPOTIFY`,
-`_TABLETTE`. Sélection du mode : `_MODES` dict en bas de `config.py`.
+## Garde-fous codés (pas seulement dans le prompt)
+
+Dans `agent/events.py`, indépendamment de ce que le modèle décide :
+
+- **SMS sans accord refusé** : `signaler_visiteur` ne part pas sans « oui » explicite
+  dans la dernière phrase (ou bouton Oui de la tablette).
+- **Nom inventé refusé** : le nom du SMS doit avoir été réellement dit ou tapé.
+- **Transcriptions fantômes ignorées** (« Bonjour. », « Merci. » inventés sur du bruit).
+- **Rappels à chaque phrase** (`_turn_reminders`) : réponses courtes, arbre sans
+  mélange, question d'accueil déjà posée, qui est devant la caméra.
+- **« Tu me reconnais ? »** force `identifier_personne` ; questions sur l'état du robot
+  forcent `etat_de_mon_corps`.
+- **Micro coupé sans visage** proche (`MIN_FACE_HEIGHT_PX` côté Thor, maintien
+  `MIC_PRESENCE_HOLD_S`).
+- **Batterie basse** : alerte vocale sous `BATTERY_ALERT_PCT` (15 %), toutes les 60 s.
+
+Limites connues (voir aussi l'analyse du 2026-11-20) : le robot répond encore parfois à
+des conversations entre employés, et peut annoncer une action (« je transmets ») sans
+appeler de tool.
+
+## Tools
+
+Tous les tools sont enregistrés dans `tools/` ; en i-intérim, certains sont
+**désactivés** (jamais envoyés au modèle) et d'autres **endormis** (envoyés seulement
+après un mot-clé du visiteur, `DORMANT_GROUPS_IINTERIM`).
+
+| Groupe | Tools | État |
+|---|---|---|
+| Accueil, Samy | `chercher_rdv_personne`, `signaler_visiteur`, `chercher_interimaire`, `enregistrer_visage`, `verifier_visage`, `oublier_mon_visage` | actifs |
+| Agence (Samy) | `agenda_du_jour`, `prochain_rendez_vous`, `rdv_creneau`, `chercher_formation`, `chercher_badge`, `lire_emails_gmail`, `envoyer_email_gmail` | actifs, réservés à Samy (voix vérifiée pour l'agenda) |
+| Tablette | `proposer_choix`, `afficher_texte_ecran`, `afficher_qr_ecran`, `afficher_plan_ecran`, `demander_saisie`, `appeler_assistance` | actifs |
+| Vision, corps | `identifier_personne`, `ce_que_je_vois`, `etat_de_mon_corps`, `executer_geste`, `relacher_bras` | actifs |
+| Divers | `date_heure_actuelle`, `recherche_web` | actifs |
+| Vols | 7 tools Airlabs | endormis (mot-clé) |
+| Transport IDF | `prochains_departs_arret`, `calculer_itineraire`, `etat_trafic_idf`, `velib_a_proximite`, `itineraire_velo` | endormis |
+| Hôtels, cartes | `chercher_hotel`, 8 tools Google Maps | endormis |
+| Musique, photo | 4 tools Spotify, `prendre_screenshot` | endormis |
+| Désactivés | `scanner_billet` (RealSense absente), `definir_langue_ecran` (toujours français), `serrer_main`, `jouer_pfc`, `demarrer_pfc` (mains Inspire démontées) | jamais envoyés |
+
+Prise de **nouveau** rendez-vous sur place : désactivée (`creneaux_disponibles`,
+`creer_rdv` commentés). Le robot propose de prévenir Samy ou de revenir.
+
+## Tablette (mode i-intérim)
+
+Page `tablet_server/templates/iinterim.html` : logo i-intérim, prune, boutons
+Rendez-vous / Déjà inscrit / Recherche de mission / Mon badge, statut à la première
+personne (« Je vous écoute »), niveau de batterie dans l'en-tête, bouton SOS
+« Appeler un conseiller ». Détails : TABLETTE.md, ASSISTANCE.md.
+
+## Différences avec les autres modes
+
+| | `iinterim` | `cdg` (« Charly ») | `daneel` |
+|---|---|---|---|
+| Rôle | Accueil agence, triage candidats | Accueil passagers Terminal 2F | Interprète fr ⇄ zh |
+| Langue | Toujours français | Langue du passager | Traduit dans l'autre langue |
+| Page tablette | `iinterim.html` | `cdg.html` (sélecteur de langues) | `daneel.html` (sous-titres seuls) |
+| Tools | voir ci-dessus (groupes endormis) | vols, cartes, hôtels dans le prompt | aucun |
+| Salutation proactive | oui | oui | non |

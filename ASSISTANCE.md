@@ -4,6 +4,21 @@ Mise en relation **vocale** entre le visiteur et un responsable humain, quand le
 ne peut pas aider lui-même : fauteuil roulant, mobilité réduite, problème médical,
 bagage perdu, ou simplement « je veux parler à quelqu'un ».
 
+> **Mis à jour le 2026-11-20 : libellés par mode.** Depuis la séparation des pages
+> tablette, l'humain s'appelle **« conseiller »** en i-intérim (`iinterim.html`) et
+> **« agent »** de l'aéroport en CDG (`cdg.html`) ; Daneel n'a pas d'assistance.
+>
+> | Écran | i-intérim | CDG |
+> |---|---|---|
+> | Avertissement (titre) | Appeler un conseiller ? | Appeler un agent ? |
+> | Bouton qui lance l'appel | **Appeler un conseiller** | **Appeler un agent** |
+> | Bouton qui annule | Revenir | Revenir |
+> | Attente | J'appelle un conseiller… / Restez devant moi, il arrive en ligne. | J'appelle un agent… / idem |
+> | Connecté | Un conseiller vous écoute / Vous pouvez lui parler. | Un agent vous écoute / idem |
+>
+> Ci-dessous, « Oui, appeler », « En attente d'un responsable… » et « Communication
+> établie » désignent ces mêmes écrans sous leurs anciens libellés.
+
 ---
 
 ## 1. Vue d'ensemble
@@ -16,7 +31,7 @@ bagage perdu, ou simplement « je veux parler à quelqu'un ».
     ├──────────────────────▶│                          │                        │
     │                       │ écran d'AVERTISSEMENT    │                        │
     │◀──────────────────────┤ (rien n'est lancé)       │                        │
-    │  « Oui, appeler »     │                          │                        │
+    │  « Appeler … »        │                          │                        │
     ├──────────────────────▶│ POST /call/start         │                        │
     │                       ├── crée un salon ────────▶│ Daily.co               │
     │                       ├── alerte ───────────────▶│ n8n → ntfy ───────────▶│ 🔔 lien
@@ -267,7 +282,7 @@ possède les salons mais n'apprend jamais qu'on l'appelle.
 | `tools/assistance_tool.py` | Salon, alerte n8n, verrou, watchdog, tool vocal |
 | `robot/call_audio.py` | Audio par le robot (daily-python, half-duplex) |
 | `tablet_server/server.py` | Routes `/call/start`, `/call/end`, `/assist/cancel` + `push_call*` |
-| `tablet_server/templates/index.html` | Écrans d'avertissement et d'appel (~ligne 758) |
+| `tablet_server/templates/iinterim.html` et `cdg.html` | Écrans d'avertissement et d'appel (textes `acTitle`/`acText`, `callWait`…) |
 | `scripts/n8n_assistance_workflow.json` | Workflow n8n à importer |
 | `/tmp/ai_paused` | Verrou de sourdine (contient le nom du salon) |
 | `/tmp/assist_debug.log` | Trace des demandes vocales |

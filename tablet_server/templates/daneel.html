@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Daneel · Interprète</title>
+<!--
+  Page tablette du mode daneel (interprète français ⇄ chinois), volontairement
+  minimale : seulement les sous-titres (phrase dite + traduction) et l'état du
+  robot. Pas de menu, de boutons, d'avis ni d'appel : le robot ne fait que
+  traduire. Servie par tablet_server/server.py (_page_for_mode). Les autres
+  messages SSE (display, choices, call…) sont ignorés.
+-->
+<style>
+  :root {
+    --bg: #F4F5F7; --card: #FFFFFF; --text: #14171C; --muted: #6A7280;
+    --said: #E9ECF1; --tr: #23395B; --tr-text: #FFFFFF;
+    --listen: #23395B; --think: #E08A00; --speak: #17A673;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text); overflow: hidden;
+    font-family: system-ui, 'Segoe UI', Roboto, 'Noto Sans SC', 'PingFang SC', Arial, sans-serif;
+    display: flex; flex-direction: column; padding: 18px; gap: 14px;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--card); border-radius: 20px; padding: 14px 20px;
+    box-shadow: 0 6px 18px rgba(20, 23, 28, .06);
+  }
+  .title { font-weight: 700; font-size: clamp(1rem, 2.4vh, 1.3rem); }
+  .title small { display: block; font-weight: 500; color: var(--muted); font-size: .8em; }
+  #state {
+    display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px;
+    font-weight: 600; font-size: clamp(.85rem, 1.9vh, 1rem); color: var(--listen);
+    background: rgba(35, 57, 91, .10);
+  }
+  #state::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  #state.reflechit { color: var(--think); background: rgba(224, 138, 0, .12); }
+  #state.parle { color: var(--speak); background: rgba(23, 166, 115, .12); }
+  #state.reflechit::before, #state.parle::before { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  main {
+    flex: 1; min-height: 0; overflow-y: auto; background: var(--card); border-radius: 20px;
+    padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 6px 18px rgba(20, 23, 28, .06);
+  }
+  #empty { margin: auto; text-align: center; color: var(--muted); font-size: clamp(1.1rem, 2.8vh, 1.5rem); line-height: 1.6; }
+  .line { max-width: 88%; padding: 12px 16px; border-radius: 16px; line-height: 1.45; }
+  .line .lang { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .08em; opacity: .65; margin-bottom: 4px; }
+  .said { align-self: flex-start; background: var(--said); font-size: clamp(1rem, 2.3vh, 1.25rem); }
+  .tr { align-self: flex-end; background: var(--tr); color: var(--tr-text); font-size: clamp(1.25rem, 3.1vh, 1.7rem); font-weight: 600; }
+  .right { display: flex; align-items: center; gap: 12px; }
+  #battery { font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; font-size: clamp(.85rem, 1.9vh, 1rem); }
+  #battery.low { color: var(--think); } #battery.crit { color: #e03131; } #battery.charging { color: var(--speak); }
+  #net { position: fixed; bottom: 6px; right: 12px; font-size: .7rem; color: var(--muted); }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">Daneel<small>Interprète français ⇄ 中文</small></div>
+    <div class="right"><div id="battery" hidden></div><div id="state">J'écoute · 我在听</div></div>
+  </header>
+  <main id="lines">
+    <div id="empty">Parlez, je traduis.<br>请说话，我来翻译。</div>
+  </main>
+  <div id="net"></div>
+
+<script>
+const MAX_LINES = 12;   // sous-titres gardés à l'écran
+const STATES = {
+  ecoute:    "J'écoute · 我在听",
+  reflechit: 'Je traduis… · 翻译中…',
+  parle:     'Je parle · 我在说',
+};
+const linesEl = document.getElementById('lines');
+const stateEl = document.getElementById('state');
+const netEl = document.getElementById('net');
+
+function langOf(text) { return /[㐀-鿿]/.test(text) ? '中文' : 'FR'; }
+
+function addLine(role, text) {
+  if (!text || !text.trim()) return;
+  const empty = document.getElementById('empty');
+  if (empty) empty.remove();
+  const div = document.createElement('div');
+  div.className = 'line ' + (role === 'user' ? 'said' : 'tr');
+  const tag = document.createElement('span');
+  tag.className = 'lang';
+  tag.textContent = langOf(text);
+  div.appendChild(tag);
+  div.appendChild(document.createTextNode(text));
+  linesEl.appendChild(div);
+  while (linesEl.querySelectorAll('.line').length > MAX_LINES) linesEl.querySelector('.line').remove();
+  linesEl.scrollTop = linesEl.scrollHeight;
+}
+
+function setState(s) {
+  stateEl.className = STATES[s] ? s : '';
+  stateEl.textContent = STATES[s] || STATES.ecoute;
+}
+
+function setBattery(b) {
+  const el = document.getElementById('battery');
+  if (!b || typeof b.soc !== 'number') { el.hidden = true; return; }
+  const soc = Math.max(0, Math.min(100, Math.round(b.soc)));
+  el.hidden = false;
+  el.textContent = (b.charging ? '⚡ ' : '🔋 ') + soc + ' %';
+  el.className = b.charging ? 'charging' : soc <= 15 ? 'crit' : soc <= 30 ? 'low' : '';
+}
+
+function clearLines() {
+  linesEl.innerHTML = '<div id="empty">Parlez, je traduis.<br>请说话，我来翻译。</div>';
+}
+
+// État au chargement (fourni par le serveur).
+const initialChat = {{ initial_chat | safe }};
+const initialStatus = {{ initial_status | safe }};
+(initialChat || []).forEach(m => addLine(m.role, m.text));
+setState(initialStatus);
+
+let fails = 0;
+function connect() {
+  const es = new EventSource('/events');
+  es.onopen = () => { netEl.textContent = ''; fails = 0; };
+  es.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.chat) addLine(msg.chat.role, msg.chat.text);
+    else if ('battery' in msg) setBattery(msg.battery);
+    else if (msg.status) setState(msg.status);
+    else if (msg.session_reset) clearLines();
+  };
+  es.onerror = () => {
+    es.close();
+    netEl.textContent = 'Reconnexion… · 重新连接中…';
+    if (++fails > 20) location.reload();
+    setTimeout(connect, 2000);
+  };
+}
+connect();
+</script>
+</body>
+</html>

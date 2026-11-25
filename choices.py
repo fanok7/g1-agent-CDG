@@ -9,7 +9,7 @@ caractère près :
      aussi bien que le prompt ;
   3. le réflexe code (agent/events.py) qui pousse les boutons quand le modèle a
      oublié d'appeler le tool ;
-  4. la table de traduction de la tablette (templates/index.html), dont les CLÉS
+  4. la table de traduction de la tablette (templates/iinterim.html et cdg.html), dont les CLÉS
      sont ces libellés français.
 
 Ils étaient auparavant recopiés dans les quatre, et avaient divergé : le schéma

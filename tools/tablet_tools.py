@@ -115,7 +115,7 @@ register(
 
 
 # ── definir_langue_ecran ──────────────────────────────────────────────────────
-# Langues traduites côté interface (index.html). Repli 'en' sinon.
+# Langues traduites côté interface (iinterim.html, cdg.html). Repli 'en' sinon.
 _LANG_CODES = {"fr", "en", "es", "de", "it", "ar", "zh", "ja"}
 # Quelques alias courants (nom de langue → code) pour être tolérant.
 _LANG_ALIASES = {
@@ -225,7 +225,15 @@ def _save_text_retrieval_qr(titre, contenu_texte):
 
 
 def _afficher_texte_ecran_handler(titre, contenu_texte):
-    qr_url, qr_mode = _save_text_retrieval_qr(titre, contenu_texte)
+    # QR de récupération inutile en i-intérim (2026-11-24) : le visiteur est déjà à
+    # l'agence, peu le scannent, le lien n8n expire en 24 h et l'appel à n8n retardait
+    # l'affichage (jusqu'à 6 s). Gardé en CDG / daneel. Import tardif : le mode peut
+    # être fixé par main.py après l'import de ce module.
+    import config
+    if (getattr(config, "ROBOT_MODE", "") or "").lower() == "iinterim":
+        qr_url, qr_mode = None, "aucun"
+    else:
+        qr_url, qr_mode = _save_text_retrieval_qr(titre, contenu_texte)
     push_display({
         "type": "text", "titre": titre, "contenu": contenu_texte,
         "qr_url": qr_url, "qr_mode": qr_mode,

@@ -1,0 +1,12 @@
+[Unit]
+Description=NAT + pare-feu du réseau Bluetooth tablette (pan0)
+After=network-online.target docker.service bt-nap-pan0.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pan0-net.sh
+
+[Install]
+WantedBy=multi-user.target

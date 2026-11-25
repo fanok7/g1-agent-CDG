@@ -1,8 +1,14 @@
 # 📱 Tablette du robot G1 — mode d'emploi complet
 
 Tout ce qui concerne l'**écran tactile** porté par le robot : le matériel, la liaison
-USB, le serveur qui l'alimente, l'interface, les pannes courantes et comment la faire
-évoluer.
+(Bluetooth, USB en secours), le serveur qui l'alimente, l'interface, les pannes courantes
+et comment la faire évoluer.
+
+> **Mis à jour le 2026-11-20.** Depuis le 2026-11-19, la liaison **principale est le
+> Bluetooth** (§ « Liaison sans fil », en fin de fichier) : URL `http://192.168.50.1:8000`.
+> Les § 1 et 2 décrivent l'**USB (`adb reverse`), conservé en secours**. Quand l'agent est
+> arrêté, la tablette affiche la **page de veille** du service batterie (§ « Page de
+> veille »).
 
 > **En une phrase :** la tablette n'a **pas de cerveau à elle**. C'est un simple
 > navigateur en kiosque qui affiche une page servie par le robot. Le micro, le
@@ -28,8 +34,9 @@ USB, le serveur qui l'alimente, l'interface, les pannes courantes et comment la 
 | Modèle | **XMOBILE KT107**, Android 13 (ROM AOSP standard, chipset MediaTek) |
 | Série adb | `0123456789ABCDEF` (visible dans `adb devices`) |
 | Navigateur | **Fully Kiosk Browser** `de.ozerov.fully` v1.61-play |
-| URL affichée | `http://localhost:8000` (⚠️ **localhost**, pas l'IP du robot) |
-| Liaison | **USB + `adb reverse tcp:8000 tcp:8000`** |
+| URL affichée | **`http://192.168.50.1:8000`** (Bluetooth) ; `http://localhost:8000` en secours USB |
+| Liaison | **Bluetooth PAN** (réseau `pan0`) ; secours : USB + `adb reverse tcp:8000 tcp:8000` |
+| Reconnexion | appli **G1 Link** (service d'accessibilité) : relance le Bluetooth « Accès Internet » si le lien tombe |
 | Serveur | `tablet_server/server.py`, démarré **par `main.py`** (thread daemon) |
 
 ### Pourquoi USB et pas le Wi-Fi
@@ -126,6 +133,8 @@ Chaque message SSE est une enveloppe JSON à **une seule clé** — le JS distin
 | `push_call(info)` | `{"call": …}` | `tools/assistance_tool.py` | Bascule en mode appel |
 | `push_call_status(s)` | `{"call_status": …}` | `robot/call_audio.py` | `waiting` → `connected` |
 | `push_call_end()` | `{"call_end": true}` | serveur | Fin d'appel, retour à l'écran normal |
+| `push_battery(info)` | `{"battery": {"soc", "charging"}}` ou `null` | `agent/events.py` (`battery_alert_loop`, à chaque changement) | Niveau de batterie dans l'en-tête (gris, orange ≤ 30 %, rouge ≤ 15 %, vert ⚡ en charge) ; `null` le masque |
+| `push_session_reset(chat)` | `{"session_reset": true}` puis des `chat` | `agent/events.py` (`_switch_visitor`) | **Changement de visiteur** : écran remis à l'accueil, puis réaffichage des derniers échanges du visiteur qui revient. Contrairement à `/reset`, l'attente de Samy est conservée |
 
 État courant mémorisé côté serveur (`_current_state`, `_current_status`, `_current_lang`,
 `_current_call`, `_chat_history`, …) et **rejoué au (re)chargement** de la page : un reload
@@ -135,7 +144,7 @@ de la tablette ne perd ni la conversation ni un appel en cours.
 
 | Route | Méthode | Rôle |
 |-------|---------|------|
-| `/` | GET | La page (`templates/index.html`) |
+| `/` | GET | La page : `templates/iinterim.html` (mode iinterim), `templates/cdg.html` (mode cdg) ou `templates/daneel.html` (mode daneel) |
 | `/events` | GET | Le flux SSE |
 | `/ping` | GET | Sonde de vie — sert à détecter un `main.py` mort |
 | `/respond` | POST | Tap sur un bouton → injecté dans la conversation Realtime **comme si c'était dit au micro** (via `agent.text_input.input_queue`) |
@@ -154,7 +163,9 @@ de la tablette ne perd ni la conversation ni un appel en cours.
 
 ---
 
-## 4. L'interface — `tablet_server/templates/index.html`
+## 4. L'interface — `tablet_server/templates/iinterim.html` et `cdg.html`
+
+**Une page par projet (depuis le 2026-11-20).** `server.py` (`_page_for_mode`) sert `iinterim.html` en mode iinterim (agence : logo i-intérim, prune, français seul, boutons Rendez-vous / Déjà inscrit / Recherche de mission / Mon badge, « conseiller ») et `cdg.html` en mode cdg (aéroport : « Charly », bleu nuit et jaune, sélecteur de langues, boutons Mon vol / Hôtels / Itinéraire / Information, « agent de l'aéroport », terminal lu dans `config.CDG_TERMINAL`). Le mode daneel (interprète) a sa propre page minimale, `daneel.html` : sous-titres (phrase dite + traduction) et état du robot, rien d'autre. Les deux pages iinterim et cdg partagent le même code JS : **une correction de fonctionnement (appel, SSE, reset…) est à reporter dans les deux**. Les textes, couleurs et boutons, eux, évoluent séparément. Les mentions de `index.html` ci-dessous valent pour les deux fichiers.
 
 Un seul fichier (~1240 lignes) : HTML + CSS + JS, sans build ni dépendance externe.
 Repères par commentaire de section (`// ── … ──`).
@@ -279,7 +290,10 @@ actif et qu'on lance `main.py` à la main, le second crashe sur `Address already
 
 | Symptôme | Cause probable | Fix |
 |----------|----------------|-----|
-| Écran blanc / « page introuvable » | `main.py` ne tourne pas | Lancer `main.py` ; vérifier `curl localhost:8000/ping` |
+| « Robot en veille » affiché | `main.py` ne tourne pas (page du service `g1-battery`) | Normal : lancer `main.py`, la vraie interface revient seule en ≤ 5 s |
+| Écran blanc / « page introuvable » | Ni `main.py` ni `g1-battery` ne tiennent le port 8000 | `systemctl status g1-battery` ; lancer `main.py` |
+| Pas d'adresse sur la tablette (Bluetooth) | Lien PAN tombé (robot redémarré) | G1 Link reconnecte seul en ~30 s ; sinon Paramètres → Bluetooth → toucher **G1-Robot** |
+| Pas de batterie dans l'en-tête | Le robot ne publie pas `rt/lf/bmsstate` (carte de contrôle) | Indicateur masqué volontairement ; vérifier `tail ~/g1_battery.log` |
 | « page introuvable » alors que `main.py` tourne | Tunnel adb tombé | `adb reverse --list` ; `systemctl restart adb-reverse-tablet` |
 | `adb devices` vide | Câble charge-seule, ou débogage USB coupé | Changer de câble ; réactiver le débogage USB |
 | `adb devices` → `unauthorized` | Autorisation RSA non accordée | Rebrancher, accepter sur la tablette, cocher « toujours autoriser » |
@@ -344,13 +358,16 @@ purge. Sur un robot qui tourne des mois, ça finit par peser. Piste : purger au 
 comme `main.py` le fait déjà pour `vision/Screenshot/`, ou garder les N derniers.
 
 ### Passer la tablette en Wi-Fi
-Techniquement immédiat — le serveur écoute déjà sur `0.0.0.0` : il suffit de pointer Fully
-sur `http://192.168.123.164:8000`. **Mais** ça ne marche que sur un réseau sans isolation
-client, et casse la portabilité en démo. L'USB reste le mode de référence.
+Le Wi-Fi du site isole souvent les clients : la tablette ne joint pas le robot. La
+solution robuste serait que **le robot crée son propre Wi-Fi** avec une clé USB dédiée
+(puce MediaTek MT7612U, pilote `mt76x2u` et firmware déjà présents sur l'Orin) : Android
+se reconnecte toujours seul à un Wi-Fi connu. La carte Wi-Fi actuelle (RTL8852BU) ne sait
+pas faire point d'accès en même temps que client (pilote compilé sans mode concurrent).
+En attendant : Bluetooth (référence) et USB (secours).
 
 ### Pistes plus ambitieuses
-- **Autonomie d'affichage** : la tablette ne montre rien tant que `main.py` n'est pas
-  lancé. Activer `g1-main.service` (§ 6) réglerait le sujet définitivement
+- **Autonomie d'affichage** : réglé autrement que par l'auto-start de l'agent (refusé) :
+  le service `g1-battery` affiche une page de veille tant que `main.py` est arrêté
 - **Deuxième écran** : `_open_tablet_display()` (`main.py`) ouvre déjà Chromium en kiosque
   sur un écran branché au Jetson. Les deux affichages peuvent coexister — le SSE est
   multi-abonnés
@@ -364,7 +381,7 @@ client, et casse la portabilité en démo. L'USB reste le mode de référence.
 | Chemin | Rôle |
 |--------|------|
 | `tablet_server/server.py` | Serveur FastAPI + SSE, toutes les routes et `push_*` |
-| `tablet_server/templates/index.html` | Toute l'interface (HTML+CSS+JS) |
+| `tablet_server/templates/iinterim.html`, `cdg.html` | Toute l'interface (HTML+CSS+JS), une page par projet |
 | `tablet_server/static/{qrcodes,plans,notes}/` | Fichiers générés par les tools — **vidés au démarrage de `main.py`** |
 | `tablet_server/analytics_events.jsonl` | Journal télémétrie anonyme |
 | `tools/tablet_tools.py` | Les 6 tools d'écran actifs (+ 2 désactivés : afficher_qr_rdv_ecran, afficher_calendrier_rdv) |
@@ -445,3 +462,33 @@ Fully Kiosk.
 le 2026-11-19, sauvegarde `/root/pan0.nmconnection.bak-2026-11-19`). Avec le STP, chaque
 nouvelle connexion restait bloquée ~30 s avant de laisser passer le trafic. La tablette
 abandonnait sa demande DHCP au bout de 18 s (« IP provisioning error ») et restait sans adresse.
+
+## Page de veille (agent arrêté)
+
+Quand aucun `main.py` ne tourne, le service **`g1-battery`** (`robot/battery_service.py`,
+lancé 2 min après le boot) sert sur le port 8000 une page « **Robot en veille** » avec le
+niveau de batterie. Elle interroge `/api/battery` toutes les 5 s : dès que l'agent a
+démarré (il reprend le port en moins d'une seconde), la réponse change et la page se
+recharge sur la vraie interface. À l'arrêt de l'agent, la page de l'agent se recharge
+après ~6 s d'échec et retombe sur la veille. Détails : INFRASTRUCTURE.md.
+
+## Appli G1 Link (reconnexion Bluetooth)
+
+Android ne relance jamais seul le profil Bluetooth « Accès Internet » et refuse qu'il soit
+initié par le robot. **G1 Link** (`com.iinterim.g1link`, service d'accessibilité, aucune
+activité visible) refait le geste humain : sans adresse `192.168.50.x` depuis 20 s, elle
+ouvre Paramètres → Bluetooth, touche **G1-Robot** (ou, si le lien est connecté sans
+adresse, coupe puis remet « Accès Internet »), puis rouvre Fully Kiosk. Nouvel essai de
+plus en plus espacé (15 s → 2 min) si le robot est éteint ; rien si quelqu'un est déjà dans
+les Paramètres.
+
+- Source : dossier **`tablette_g1link/`** de ce dépôt (`AndroidManifest.xml`,
+  `res/xml/a11y.xml`, `src/.../G1LinkService.java`). La compilation de l APK se fait
+  hors du robot. Cible Android 13 (targetSdk 33 : Play Protect bloque
+  les cibles plus anciennes).
+- Installation : `adb install -r g1link.apk`, `adb shell pm grant com.iinterim.g1link
+  android.permission.BLUETOOTH_CONNECT`, puis
+  `adb shell settings put secure enabled_accessibility_services com.iinterim.g1link/com.iinterim.g1link.G1LinkService`.
+- Journal : `adb logcat -s G1Link`. Testé : coupure côté robot (reconnexion en ~27 s) et
+  lien sans adresse. **Non testé** : redémarrage complet de la tablette.
+- Limite : Android 13 interdit à une appli de rallumer le Bluetooth s'il a été coupé.

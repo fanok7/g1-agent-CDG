@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>i-intérim · Accueil</title>
+<style>
+  /* Charte reprise de i-interim.com (refonte du 2026-11-24, ancienne page dans
+     templates/archives/) : anthracite #303134, corail #FB6D48, Roboto, boutons
+     pilule, fond crème. Ton humain : photo, phrases du visiteur, pas d'icônes
+     « robot ». Tous les id utilisés par le JavaScript sont conservés. */
+  @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
+
+  :root {
+    --anthracite: #303134;
+    --corail: #FB6D48; --corail-fonce: #E5552F;
+    --fond: #F7F5F2; --blanc: #FFFFFF; --trait: #E4E0DA;
+    --texte: #1D1D1F; --texte-2: #5B5F66;
+    /* noms historiques, encore lus par quelques styles en ligne du JS */
+    --white: #FFFFFF; --text-primary: #1D1D1F; --text-secondary: #5B5F66;
+    --accent: #303134; --accent-soft: rgba(48,49,52,.08); --card-border: #E4E0DA;
+    --accent-warm: #FB6D48; --bg-1: #F7F5F2;
+    --state-listen: #FB6D48; --state-think: #E8A33D; --state-speak: #3FB37F;
+    --shadow-sm: 0 6px 18px rgba(29,29,31,.06);
+    --t-fast: 160ms; --t-base: 300ms; --ease: cubic-bezier(.4, 0, .2, 1);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; width: 100vw; height: 100vh; overflow: hidden;
+    background: var(--fond); color: var(--texte);
+    font-family: 'Roboto', system-ui, 'Segoe UI', Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+  #app { height: 100vh; width: 100%; display: flex; flex-direction: column; }
+
+  /* ══ Bandeau du haut (comme l'en-tête du site) ══════════════════════════ */
+  #header {
+    flex-shrink: 0; height: 56px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+    padding: 0 22px; background: var(--anthracite); color: #fff;
+  }
+  #logo { justify-self: start; display: flex; align-items: center; }
+  #logo-mark { height: 38px; width: auto; display: block; }
+  #ai-status { justify-self: center; display: flex; align-items: center; gap: 9px;
+               font-size: 16px; color: rgba(255,255,255,.88); white-space: nowrap; }
+  #ai-status .ai-icon { width: 9px; height: 9px; border-radius: 50%; background: var(--state-listen); transition: background var(--t-base); }
+  #ai-status .ai-icon > * { display: none; }
+  #ai-status.status--reflechit .ai-icon { background: var(--state-think); animation: point 1s ease-in-out infinite; }
+  #ai-status.status--parle .ai-icon { background: var(--state-speak); animation: point .6s ease-in-out infinite; }
+  @keyframes point { 50% { transform: scale(1.5); opacity: .6; } }
+  #header-right { justify-self: end; display: flex; align-items: center; gap: 14px; }
+  #header-title { display: none; }
+  #battery { display: flex; align-items: center; gap: 7px; font-size: 15px; color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; }
+  #battery[hidden] { display: none; }
+  #battery .bat-body { display: block; position: relative; width: 26px; height: 13px; border: 1.5px solid currentColor; border-radius: 3px; padding: 1.5px; }
+  #battery .bat-body::after { content: ""; position: absolute; right: -4px; top: 3px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: currentColor; }
+  #battery .bat-fill { display: block; height: 100%; border-radius: 1px; background: currentColor; transition: width var(--t-base) var(--ease); }
+  #battery .bat-bolt { display: none; }
+  #battery.charging { color: #7FD8A8; }
+  #battery.charging .bat-bolt { display: inline; }
+  #battery.low { color: #F4C06A; }
+  #battery.crit { color: #FF8A7A; }
+  #battery.crit .bat-fill { animation: bat-blink 1.2s ease-in-out infinite; }
+  @keyframes bat-blink { 50% { opacity: .25; } }
+
+  /* ══ Zone principale ═══════════════════════════════════════════════════ */
+  #main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 22px 0; }
+  #main-card { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden;
+               background: var(--blanc); border: 1px solid var(--trait); border-radius: 18px; }
+  .card-view {
+    position: absolute; inset: 0; display: flex; padding: 26px 30px;
+    opacity: 0; transform: translateY(8px); pointer-events: none;
+    transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
+  }
+  .card-view.is-active { opacity: 1; transform: none; pointer-events: auto; }
+
+  /* Accueil : pleine largeur, photo à gauche, la question à droite */
+  body[data-vue="menu"] #main { padding: 0; gap: 0; }
+  body[data-vue="menu"] #main-card { border: 0; border-radius: 0; background: transparent; }
+  #idle { padding: 0; display: grid; grid-template-columns: 43% 1fr; }
+  #idle .photo { background: url('/static/img/accueil_iinterim.jpg') 62% center / cover; position: relative; }
+  #idle .photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(247,245,242,0) 72%, var(--fond) 100%); }
+  #idle .droite { padding: 26px 40px 14px 28px; display: flex; flex-direction: column; min-height: 0; }
+  #idle .idle-title { font-size: 42px; font-weight: 700; margin: 0; letter-spacing: -.5px; }
+  #idle .idle-sub { font-size: 20px; color: var(--texte-2); margin: 6px 0 20px; line-height: 1.35; }
+  #idle .idle-question { font-size: 21px; font-weight: 500; margin: 0 0 12px; }
+  #idle .idle-menu { display: flex; flex-direction: column; gap: 9px; }
+  #idle .idle-menu button {
+    display: flex; justify-content: space-between; align-items: center; text-align: left;
+    background: var(--blanc); border: 1.5px solid var(--trait); border-radius: 14px;
+    padding: 14px 20px; font-size: 20px; color: var(--texte); cursor: pointer;
+    transition: transform .1s ease, border-color .15s ease;
+  }
+  #idle .idle-menu button:active { transform: scale(.98); border-color: var(--corail); }
+  #idle .idle-menu small { color: var(--texte-2); font-size: 15px; margin-left: 10px; }
+  #idle .idle-menu .fl { color: var(--corail-fonce); font-size: 24px; line-height: 1; }
+  #idle .idle-voix { margin: auto 0 0; padding-top: 10px; display: flex; align-items: center; gap: 10px; color: var(--texte-2); font-size: 16px; }
+  #idle .idle-voix::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--corail); }
+  #idle .idle-langs, #idle .dot, #idle > span { display: none; }
+
+  /* Conversation : comme une messagerie */
+  #chat-view { flex-direction: column; gap: 14px; overflow-y: auto; padding: 22px 26px 12px; }
+  #chat-view .msg { display: flex; gap: 12px; align-items: flex-end; max-width: 78%; animation: entree var(--t-fast) var(--ease) both; }
+  #chat-view .msg:first-child { margin-top: auto; }
+  #chat-view .msg.user { align-self: flex-end; }
+  #chat-view .msg .av { flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%; background: var(--anthracite);
+                        color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
+  #chat-view .msg.user .av { display: none; }
+  #chat-view .msg .bubble { padding: 13px 18px; border-radius: 18px; font-size: 20px; line-height: 1.4;
+                            background: var(--fond); border: 1px solid var(--trait); border-bottom-left-radius: 4px; }
+  #chat-view .msg.user .bubble { background: var(--anthracite); color: #fff; border-color: var(--anthracite);
+                                 border-bottom-left-radius: 18px; border-bottom-right-radius: 4px; }
+  #chat-view .chat-empty { margin: auto; color: var(--texte-2); }
+  @keyframes entree { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes choice-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* Réponses proposées : sous la conversation, alignées sur les bulles */
+  #choice-buttons { display: none; gap: 10px; flex-wrap: wrap; flex-shrink: 0; padding-left: 52px; }
+  #choice-buttons button {
+    border-radius: 40px; padding: 12px 30px; font-size: 19px; font-weight: 500; cursor: pointer;
+    background: var(--corail); color: #fff; border: 1.5px solid var(--corail); min-width: 110px;
+    animation: choice-in var(--t-base) var(--ease) both; transition: transform .1s ease;
+  }
+  #choice-buttons button:active { transform: scale(.96); }
+  #choice-buttons button.secondary { background: var(--blanc); color: var(--texte); border-color: var(--anthracite); }
+
+  /* Saisie : « Vous pouvez aussi écrire ici… » */
+  #free-text-form { display: flex; gap: 10px; align-items: center; flex-shrink: 0; padding: 4px 0 12px; }
+  body[data-vue="menu"] #free-text-form { padding: 0 22px 10px; }
+  #free-text-input { flex: 1; font-size: 18px; padding: 13px 22px; border-radius: 40px; outline: none;
+                     border: 1.5px solid var(--trait); background: var(--blanc); color: var(--texte); transition: border-color .15s; }
+  #free-text-input:focus { border-color: var(--anthracite); }
+  #free-text-send { border: 0; border-radius: 40px; background: var(--anthracite); color: #fff;
+                    font-size: 0; padding: 13px 26px; cursor: pointer; flex-shrink: 0; }
+  #free-text-send::after { content: 'Envoyer'; font-size: 18px; font-weight: 500; }
+  #free-text-send:active { transform: scale(.96); }
+
+  /* ══ Bas de page : la porte vers une personne ══════════════════════════ */
+  #rating-footer { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 10px 22px;
+                   margin: 0 -22px; background: var(--blanc); border-top: 1px solid var(--trait); }
+  body[data-vue="menu"] #rating-footer { margin: 0; }
+  #rating-footer .rating-block { display: none; align-items: center; gap: 10px; color: var(--texte-2); font-size: 16px; white-space: nowrap; margin-left: 6px; }
+  body[data-vue="chat"] #rating-footer .rating-block { display: flex; }
+  #rating-footer .stars { display: flex; gap: 8px; }
+  #rating-footer .stars span { border: 1.5px solid var(--trait); border-radius: 40px; padding: 6px 14px; cursor: pointer; font-size: 19px; line-height: 1.2; }
+  #rating-footer .stars span:active { border-color: var(--corail); }
+  #rating-merci { display: none; color: var(--texte); font-weight: 500; }
+  .footer-actions { display: contents; }
+  .footer-actions button { border-radius: 40px; padding: 10px 18px; font-size: 17px; cursor: pointer; white-space: nowrap;
+                           background: var(--blanc); color: var(--texte); border: 1.5px solid var(--trait); }
+  .footer-actions button:active { transform: scale(.97); }
+  #home-btn { order: -2; }
+  #view-chat, #view-info { order: -1; }
+  .footer-actions button.active { background: var(--anthracite); color: #fff; border-color: var(--anthracite); }
+  body[data-vue="menu"] #home-btn, body[data-vue="menu"] #view-info, body[data-vue="menu"] #view-chat { display: none; }
+  #rating-footer .humain { display: none; color: var(--texte-2); font-size: 17px; }
+  body[data-vue="menu"] #rating-footer .humain { display: block; }
+  #assist-btn { margin-left: auto; background: var(--corail) !important; color: #fff !important;
+                border-color: var(--corail) !important; font-weight: 700; }
+
+  /* ── Appel d'un conseiller ── */
+  #call-view { flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
+  #call-view .call-halo { position: relative; width: 120px; height: 120px; display: flex; align-items: center; justify-content: center; }
+  #call-view .call-halo::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--state-speak); opacity: 0; animation: halo-ring 1.8s ease-out infinite; }
+  @keyframes halo-ring { 0% { transform: scale(.55); opacity: .55; } 100% { transform: scale(1.25); opacity: 0; } }
+  #call-view.waiting .call-halo::before { border-color: var(--corail); animation-duration: 1.1s; }
+  #call-view.waiting .call-core { background: var(--corail); }
+  #call-view.connected .call-core { background: var(--state-speak); }
+  #call-view .call-core { width: 64%; height: 64%; border-radius: 50%; background: var(--state-speak);
+                          display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
+  #call-view .call-title { font-size: 30px; font-weight: 700; margin: 0; }
+  #call-view .call-sub { font-size: 20px; color: var(--texte); font-weight: 500; margin: 0; }
+  #call-view .call-hint { font-size: 18px; color: var(--texte-2); margin: 0; }
+  #call-hangup { font-size: 19px; font-weight: 700; color: #fff; background: #D64545; border: none; border-radius: 40px;
+                 padding: 15px 40px; cursor: pointer; }
+  #call-hangup:active { transform: scale(.96); }
+  #call-audio { position: absolute; left: -10000px; top: 0; width: 320px; height: 240px; pointer-events: none; }
+
+  /* ── Chargement ── */
+  #loading { position: absolute; inset: 0; z-index: 8; background: rgba(255,255,255,.8);
+             display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+             opacity: 0; pointer-events: none; transition: opacity var(--t-base) var(--ease); }
+  #loading.on { opacity: 1; pointer-events: auto; }
+  #loading .spinner { width: 54px; height: 54px; border-radius: 50%; border: 4px solid var(--trait); border-top-color: var(--corail); animation: spin .9s linear infinite; }
+  #loading span { font-size: 19px; color: var(--texte-2); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Contenus affichés par le robot ── */
+  #text-view { flex-direction: row; gap: 40px; align-items: center; }
+  #text-view .text-body { flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; padding-right: 6px; }
+  #text-view h1, #qr-view h1, #plan-view h1, #input-view h1, #calendar-view h1 { font-size: 30px; font-weight: 700; margin: 0 0 14px; color: var(--texte); line-height: 1.2; }
+  #text-view pre { font-family: inherit; font-size: 21px; line-height: 1.6; color: var(--texte); white-space: pre-wrap; margin: 0; }
+  #text-view .text-qr-block, #plan-view .plan-qr-block { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    background: var(--fond); border-radius: 16px; padding: 20px; border: 1px solid var(--trait); }
+  #text-view img#text-qr, #plan-view img#plan-qr { width: 190px; height: 190px; image-rendering: pixelated; border-radius: 8px; background: #fff; }
+  #text-view .text-qr-caption, #plan-view .plan-caption { font-size: 15px; color: var(--texte-2); max-width: 200px; text-align: center; line-height: 1.4; }
+  #qr-view { align-items: center; justify-content: center; flex-direction: column; gap: 22px; }
+  #qr-view h1 { text-align: center; margin: 0; }
+  #qr-view img { width: min(50vmin, 420px); height: min(50vmin, 420px); image-rendering: pixelated; border-radius: 14px; background: #fff; padding: 12px; border: 1px solid var(--trait); }
+  #plan-view { flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+  #plan-view h1 { text-align: center; margin: 0; }
+  #plan-view .plan-body { display: flex; gap: 36px; align-items: center; justify-content: center; min-height: 0; flex: 1; width: 100%; }
+  #plan-view iframe#plan-map { flex: 1; height: 100%; min-height: 0; border: 0; border-radius: 14px; background: var(--fond); }
+  #plan-view img#plan-image { max-height: 100%; max-width: 60%; border-radius: 14px; object-fit: contain; }
+
+  #input-view { flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+  #input-view h1 { text-align: center; margin: 0; }
+  .input-form { display: flex; flex-direction: column; align-items: center; gap: 16px; width: min(92%, 560px); }
+  .input-form #input-fields { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+  .input-field { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .input-field label { font-size: 16px; font-weight: 500; color: var(--texte-2); }
+  .input-field input { font-family: inherit; font-size: 21px; padding: 14px 20px; border-radius: 14px; outline: none;
+                       border: 1.5px solid var(--trait); background: var(--fond); color: var(--texte); }
+  .input-field input:focus { border-color: var(--anthracite); }
+  #input-submit { font-size: 19px; font-weight: 700; border: none; border-radius: 40px; padding: 15px 44px; cursor: pointer;
+                  background: var(--corail); color: #fff; min-width: 150px; }
+  #input-submit:active { transform: scale(.96); }
+
+  #calendar-view { flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  #calendar-view h1 { text-align: center; margin: 0; }
+  #calendar-nav { display: flex; align-items: center; justify-content: center; gap: 18px; }
+  #calendar-date { font-size: 19px; font-weight: 500; color: var(--texte-2); min-width: 14ch; text-align: center; }
+  #calendar-nav button { font-size: 24px; line-height: 1; border: 1.5px solid var(--trait); border-radius: 50%; width: 46px; height: 46px;
+                         display: flex; align-items: center; justify-content: center; cursor: pointer; background: var(--blanc); color: var(--texte); }
+  #calendar-nav button:active { transform: scale(.9); }
+  #calendar-nav button:disabled { opacity: .3; cursor: default; }
+  #calendar-slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: min(94%, 720px); max-height: 55vh; overflow-y: auto; padding: 4px; }
+  .calendar-slot { font-size: 19px; font-weight: 500; border: 1.5px solid var(--anthracite); border-radius: 40px; padding: 12px 24px; cursor: pointer;
+                   background: var(--blanc); color: var(--texte); min-width: 90px; animation: choice-in var(--t-base) var(--ease) both; }
+  .calendar-slot:active { transform: scale(.95); background: var(--corail); border-color: var(--corail); color: #fff; }
+  #calendar-empty { font-size: 18px; color: var(--texte-2); text-align: center; }
+
+  #status { position: fixed; bottom: 6px; right: 12px; font-size: 12px; color: var(--texte-2); opacity: .5; }
+  #toast { position: fixed; left: 50%; bottom: 84px; transform: translate(-50%, 16px); background: var(--anthracite); color: #fff;
+           font-size: 17px; padding: 12px 24px; border-radius: 40px; opacity: 0; pointer-events: none; z-index: 20;
+           transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease); }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ── Avant d'appeler un conseiller ── */
+  #assist-confirm { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 40px;
+                    background: rgba(29,29,31,.5); opacity: 0; pointer-events: none; transition: opacity var(--t-base) var(--ease); }
+  #assist-confirm.on { opacity: 1; pointer-events: auto; }
+  #assist-confirm .box { background: var(--blanc); border-radius: 22px; max-width: 600px; width: 100%; padding: 34px 36px; text-align: center;
+                         transform: translateY(12px); transition: transform var(--t-base) var(--ease); }
+  #assist-confirm.on .box { transform: none; }
+  #assist-confirm .ac-icon { display: none; }
+  #assist-confirm .ac-title { font-size: 28px; font-weight: 700; margin: 0 0 10px; color: var(--texte); }
+  #assist-confirm .ac-text { font-size: 19px; line-height: 1.5; color: var(--texte-2); margin: 0 0 24px; }
+  #assist-confirm .ac-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  #assist-confirm button { font-weight: 700; font-size: 19px; padding: 15px 30px; border-radius: 40px; cursor: pointer; }
+  #assist-confirm .ac-cancel { background: var(--blanc); color: var(--texte); border: 1.5px solid var(--anthracite); }
+  #assist-confirm .ac-go { background: var(--corail); color: #fff; border: 1.5px solid var(--corail); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+  }
+  /* ── Tablette en portrait : photo en haut, la question en dessous ── */
+  @media (orientation: portrait) {
+    #idle { grid-template-columns: 1fr; grid-template-rows: 34% 1fr; }
+    #idle .photo { background-position: 60% 30%; }
+    #idle .photo::after { background: linear-gradient(180deg, rgba(247,245,242,0) 70%, var(--fond) 100%); }
+    #idle .droite { padding: 18px 24px 12px; }
+    #idle .idle-title { font-size: 40px; }
+    #idle .idle-sub { margin-bottom: 18px; }
+    #idle .idle-menu button { padding: 16px 20px; }
+    #idle .idle-menu button span:first-child { display: flex; flex-direction: column; }
+    #idle .idle-menu small { margin: 3px 0 0; }
+    #main { padding: 12px 16px 0; }
+    #rating-footer { flex-wrap: wrap; margin: 0 -16px; padding: 10px 16px; row-gap: 8px; }
+    body[data-vue="chat"] #rating-footer .rating-block { order: -3; flex-basis: 100%; justify-content: center; margin: 0; }
+    .footer-actions button { padding: 10px 14px; }
+    #chat-view .msg { max-width: 88%; }
+    #text-view { flex-direction: column; align-items: stretch; gap: 20px; }
+    #text-view .text-qr-block { flex-direction: row; align-self: center; }
+    #plan-view .plan-body { flex-direction: column; }
+    #plan-view img#plan-image { max-width: 100%; }
+    #calendar-slots { max-height: 60vh; }
+  }
+  /* Clavier Android ouvert (page ~270 px de haut, Fully en mode « resize ») :
+     bandeau et bas de page repliés, la conversation reste lisible. */
+  @media (max-height: 480px) {
+    #header, #rating-footer { display: none; }
+    #main { padding: 8px 14px 0; gap: 8px; }
+    #main-card { min-height: 90px; }
+    .card-view { padding: 12px 18px; }
+    #chat-view { gap: 8px; padding: 10px 14px; }
+    #chat-view .msg .bubble { font-size: 17px; padding: 9px 14px; }
+    #choice-buttons button { padding: 7px 22px; font-size: 16px; }
+    #free-text-form { padding-bottom: 8px; }
+    #free-text-input, #free-text-send { padding-top: 8px; padding-bottom: 8px; }
+  }
+</style>
+</head>
+<body>
+  <div id="app">
+    <header id="header">
+      <div id="logo">
+        <img id="logo-mark" src="/static/img/logo_iinterim_blanc.png" alt="i-intérim, agence d'emploi">
+      </div>
+      <div id="ai-status" class="status--ecoute">
+        <div class="ai-icon">
+          <div class="wave"><span></span><span></span><span></span><span></span></div>
+          <div class="gear">⚙</div>
+          <div class="mouth"></div>
+        </div>
+        <span id="ai-label">Je vous écoute</span>
+      </div>
+      <div id="header-right">
+        <div id="header-title">Accueil i-intérim</div>
+        <div id="battery" hidden role="img" aria-label="Batterie"><span class="bat-bolt">⚡</span><span class="bat-body"><span class="bat-fill"></span></span><span class="bat-pct"></span></div>
+      </div>
+    </header>
+
+    <main id="main">
+      <div id="main-card">
+        <div id="chat-view" class="card-view"></div>
+        <div id="call-view" class="card-view">
+          <div class="call-halo"><div class="call-core" id="call-icon">📞</div></div>
+          <p class="call-title" id="call-title">J'appelle un conseiller…</p>
+          <p class="call-sub" id="call-motif"></p>
+          <p class="call-hint" id="call-hint">Restez devant moi, il arrive en ligne.</p>
+          <button id="call-hangup" type="button">Raccrocher</button>
+          <div id="call-audio"></div>
+        </div>
+        <div id="idle" class="card-view is-active">
+          <div class="photo" role="img" aria-label="L'équipe i-intérim"></div>
+          <div class="droite">
+            <p class="idle-title">Bonjour&nbsp;!</p>
+            <p class="idle-sub">Bienvenue chez i-intérim. Je suis le robot d'accueil, je vais vous orienter.</p>
+            <p class="idle-question">Qu'est-ce qui vous amène aujourd'hui&nbsp;?</p>
+            <div class="idle-menu" id="idle-menu"></div>
+            <p class="idle-voix">Vous pouvez aussi me parler, je vous écoute.</p>
+          </div>
+          <div class="idle-langs" id="idle-langs"></div>
+        </div>
+        <div id="loading">
+          <div class="spinner"></div>
+          <span id="loading-text">Un instant…</span>
+        </div>
+        <div id="text-view" class="card-view">
+          <div class="text-body">
+            <h1 id="text-titre"></h1>
+            <pre id="text-contenu"></pre>
+          </div>
+          <div class="text-qr-block">
+            <img id="text-qr" alt="QR code de récupération">
+            <div class="text-qr-caption" id="text-qr-caption"></div>
+          </div>
+        </div>
+        <div id="qr-view" class="card-view">
+          <h1 id="qr-titre"></h1>
+          <img id="qr-image" alt="QR code">
+        </div>
+        <div id="plan-view" class="card-view">
+          <h1 id="plan-titre"></h1>
+          <div class="plan-body">
+            <iframe id="plan-map" title="Carte interactive" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            <img id="plan-image" alt="Carte itinéraire">
+            <div class="plan-qr-block">
+              <img id="plan-qr" alt="QR code de récupération">
+              <div class="plan-caption">Scannez pour ouvrir l'itinéraire dans Google Maps sur votre téléphone</div>
+            </div>
+          </div>
+        </div>
+        <div id="input-view" class="card-view">
+          <h1 id="input-titre"></h1>
+          <form id="input-form" class="input-form">
+            <div id="input-fields"></div>
+            <button type="submit" id="input-submit"></button>
+          </form>
+        </div>
+        <div id="calendar-view" class="card-view">
+          <h1 id="calendar-titre"></h1>
+          <div id="calendar-nav">
+            <button type="button" id="calendar-prev" aria-label="Jour précédent">‹</button>
+            <div id="calendar-date"></div>
+            <button type="button" id="calendar-next" aria-label="Jour suivant">›</button>
+          </div>
+          <div id="calendar-slots"></div>
+          <div id="calendar-empty" style="display:none"></div>
+        </div>
+      </div>
+
+      <div id="choice-buttons"></div>
+
+      <form id="free-text-form">
+        <input type="text" id="free-text-input" autocomplete="off" placeholder="Vous pouvez aussi écrire ici…">
+        <button type="submit" id="free-text-send">➤</button>
+      </form>
+
+      <div id="rating-footer">
+        <span class="humain">Vous préférez parler à quelqu'un de l'agence&nbsp;?</span>
+        <div class="rating-block">
+          <span class="label">Ma réponse vous a aidé&nbsp;?</span>
+          <div class="stars" id="stars-container">
+            <span data-score="5" aria-label="Oui">👍</span><span data-score="1" aria-label="Pas vraiment">👎</span>
+          </div>
+          <div id="rating-merci">Merci&nbsp;!</div>
+        </div>
+        <div class="footer-actions">
+          <button id="assist-btn" type="button" title="Appeler un conseiller" class="assist">Appeler un conseiller</button>
+          <button id="home-btn" type="button" title="Revenir au début">‹ Accueil</button>
+          <button id="view-info" type="button" title="Affichage">Affichage</button>
+          <button id="view-chat" type="button" title="Conversation">Conversation</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="status"></div>
+  <div id="toast"></div>
+
+  <!-- Avertissement avant de lancer un appel d'assistance : évite les
+       déclenchements par erreur et explique à quoi sert le bouton. -->
+  <div id="assist-confirm">
+    <div class="box">
+      <div class="ac-icon">🆘</div>
+      <p class="ac-title" id="ac-title"></p>
+      <p class="ac-text" id="ac-text"></p>
+      <div class="ac-actions">
+        <button type="button" class="ac-cancel" id="ac-cancel"></button>
+        <button type="button" class="ac-go" id="ac-go"></button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const idleEl    = document.getElementById('idle');
+const textView  = document.getElementById('text-view');
+const qrView    = document.getElementById('qr-view');
+const planView  = document.getElementById('plan-view');
+const chatView  = document.getElementById('chat-view');
+const callView  = document.getElementById('call-view');
+const inputView = document.getElementById('input-view');
+const calendarView = document.getElementById('calendar-view');
+const statusEl  = document.getElementById('status');
+const aiStatusEl = document.getElementById('ai-status');
+const aiLabelEl  = document.getElementById('ai-label');
+const choiceButtonsEl = document.getElementById('choice-buttons');
+
+// ── Internationalisation de l'interface ──────────────────────────────────
+// Le robot pousse la langue détectée ({"lang":"en"}) ; l'écran bascule tous
+// ses textes. Repli anglais pour une langue non listée, français par défaut.
+const I18N = {
+  fr: { ecoute:'Je vous écoute', reflechit:'Je réfléchis…', parle:'Je vous réponds…',
+        headerTitle:"Accueil i-intérim", idleTitle:'Bonjour !',
+        idleSub:"Bienvenue chez i-intérim. Je suis le robot d'accueil, je vais vous orienter.",
+        captionEmpty:'La conversation apparaîtra ici.', ratingLabel:'Ma réponse vous a aidé ?',
+        merci:'Merci !', qrText:'Scannez pour enregistrer cette liste dans vos notes',
+        qrPlan:"Scannez pour ouvrir l'itinéraire dans Google Maps sur votre téléphone",
+        valider:'Valider', aucunCreneau:'Aucun créneau ce jour-là. Touchez la flèche pour voir le jour suivant.', tapezReponse:'Vous pouvez aussi écrire ici…' },
+  en: { ecoute:'Listening...', reflechit:'Thinking...', parle:'Speaking...',
+        headerTitle:'Assistant robot', idleTitle:"Hello! I'm listening",
+        idleSub:'Ask me your question out loud',
+        captionEmpty:'The conversation will appear here.', ratingLabel:'Your feedback:',
+        merci:'Thank you! ✔️', qrText:'Scan to save this list to your notes',
+        qrPlan:'Scan to open the route in Google Maps on your phone',
+        valider:'Submit', aucunCreneau:'No available slots that day.', tapezReponse:'Type your answer...' },
+  es: { ecoute:'Escuchando...', reflechit:'Pensando...', parle:'Hablando...',
+        headerTitle:'Robot asistente', idleTitle:'¡Hola! Le escucho',
+        idleSub:'Hágame su pregunta en voz alta',
+        captionEmpty:'La conversación aparecerá aquí.', ratingLabel:'Su opinión:',
+        merci:'¡Gracias! ✔️', qrText:'Escanee para guardar esta lista en sus notas',
+        qrPlan:'Escanee para abrir la ruta en Google Maps en su teléfono',
+        valider:'Enviar', aucunCreneau:'No hay horarios disponibles ese día.', tapezReponse:'Escriba su respuesta...' },
+  de: { ecoute:'Höre zu...', reflechit:'Denke nach...', parle:'Spreche...',
+        headerTitle:'Assistenzroboter', idleTitle:'Hallo! Ich höre zu',
+        idleSub:'Stellen Sie Ihre Frage laut',
+        captionEmpty:'Das Gespräch erscheint hier.', ratingLabel:'Ihre Meinung:',
+        merci:'Danke! ✔️', qrText:'Scannen, um diese Liste in Ihren Notizen zu speichern',
+        qrPlan:'Scannen, um die Route in Google Maps auf Ihrem Handy zu öffnen',
+        valider:'Bestätigen', aucunCreneau:'An diesem Tag sind keine Termine verfügbar.', tapezReponse:'Antwort eingeben...' },
+  it: { ecoute:'In ascolto...', reflechit:'Sto pensando...', parle:'Sto parlando...',
+        headerTitle:'Robot assistente', idleTitle:'Ciao! Ti ascolto',
+        idleSub:'Fammi la tua domanda ad alta voce',
+        captionEmpty:'La conversazione apparirà qui.', ratingLabel:'La tua opinione:',
+        merci:'Grazie! ✔️', qrText:'Scansiona per salvare questa lista nelle tue note',
+        qrPlan:'Scansiona per aprire il percorso in Google Maps sul telefono',
+        valider:'Conferma', aucunCreneau:'Nessuno slot disponibile quel giorno.', tapezReponse:'Scrivi la tua risposta...' },
+  ar: { ecoute:'أستمع...', reflechit:'أفكر...', parle:'أتحدث...',
+        headerTitle:'روبوت مساعد', idleTitle:'مرحبا! أنا أستمع',
+        idleSub:'اطرح سؤالك بصوت عالٍ',
+        captionEmpty:'ستظهر المحادثة هنا.', ratingLabel:'رأيك:',
+        merci:'شكرا! ✔️', qrText:'امسح لحفظ هذه القائمة في ملاحظاتك',
+        qrPlan:'امسح لفتح المسار في خرائط جوجل على هاتفك',
+        valider:'تأكيد', aucunCreneau:'لا توجد مواعيد متاحة في ذلك اليوم.', tapezReponse:'اكتب إجابتك...' },
+  zh: { ecoute:'正在聆听...', reflechit:'思考中...', parle:'正在说话...',
+        headerTitle:'助理机器人', idleTitle:'您好！我在听',
+        idleSub:'请大声说出您的问题',
+        captionEmpty:'对话将显示在这里。', ratingLabel:'您的评价：',
+        merci:'谢谢！✔️', qrText:'扫描将此列表保存到您的备忘录',
+        qrPlan:'扫描以在手机的谷歌地图中打开路线',
+        valider:'提交', aucunCreneau:'当天没有可用时段。', tapezReponse:'输入您的回答...' },
+  ja: { ecoute:'聞いています...', reflechit:'考えています...', parle:'話しています...',
+        headerTitle:'アシスタントロボット', idleTitle:'こんにちは！お聞きします',
+        idleSub:'質問を声に出してください',
+        captionEmpty:'会話がここに表示されます。', ratingLabel:'ご評価：',
+        merci:'ありがとうございます！✔️', qrText:'このリストをメモに保存するにはスキャン',
+        qrPlan:'スマホのGoogleマップでルートを開くにはスキャン',
+        valider:'送信', aucunCreneau:'その日は空き枠がありません。', tapezReponse:'回答を入力...' },
+};
+let currentLang = 'fr';
+let currentStatus = 'ecoute';
+let currentContent = { type: 'idle' };  // dernier contenu poussé par le robot (carte/liste/QR…)
+let viewMode = 'menu';                   // 'menu' (accueil) | 'info' (affichage) | 'chat' (discussion)
+function t(key) {
+  return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || I18N.fr[key];
+}
+function applyLang() {
+  document.getElementById('header-title').textContent = t('headerTitle');
+  const el = (s) => document.querySelector(s);
+  if (el('.idle-title')) el('.idle-title').textContent = t('idleTitle');
+  if (el('.idle-sub'))   el('.idle-sub').textContent   = t('idleSub');
+  if (el('#rating-footer .label')) el('#rating-footer .label').textContent = t('ratingLabel');
+  if (el('#free-text-input')) el('#free-text-input').placeholder = t('tapezReponse');
+  if (el('#rating-merci')) el('#rating-merci').textContent = t('merci');
+  if (el('.plan-caption')) el('.plan-caption').textContent = t('qrPlan');
+  const lt = document.getElementById('loading-text'); if (lt) lt.textContent = t('loading');
+  document.documentElement.lang = currentLang;
+  document.body.dir = (currentLang === 'ar') ? 'rtl' : 'ltr';
+  buildIdleMenu();                   // relabelle le menu d'accueil dans la langue
+  setAiStatus(currentStatus);        // rafraîchit le libellé d'état
+  applyView();                       // rafraîchit la vue courante (légendes dynamiques…)
+}
+function setLang(code) {
+  code = (code || 'fr').toLowerCase().slice(0, 2);
+  if (!I18N[code]) code = 'en';      // repli anglais si langue non traduite
+  if (code === currentLang) return;
+  currentLang = code;
+  applyLang();
+}
+
+// Libellés du menu d'accueil + texte de chargement (complète chaque langue).
+Object.assign(I18N.fr, { menuRdv:"J'ai un rendez-vous", menuInscrit:'Je suis déjà inscrit chez vous', menuMission:'Je cherche du travail', menuBadge:"C'est pour mon badge", menuMissionHint:'aéroport, santé, transport', loading:'Un instant…' });
+Object.assign(I18N.en, { menuHotel:'Hotels', menuRoute:'Directions', menuInfo:'Information', menuAssist:'Help', loading:'One moment…' });
+Object.assign(I18N.es, { menuHotel:'Hoteles', menuRoute:'Ruta', menuInfo:'Información', menuAssist:'Asistencia', loading:'Un momento…' });
+Object.assign(I18N.de, { menuHotel:'Hotels', menuRoute:'Route', menuInfo:'Information', menuAssist:'Hilfe', loading:'Einen Moment…' });
+Object.assign(I18N.it, { menuHotel:'Hotel', menuRoute:'Percorso', menuInfo:'Informazioni', menuAssist:'Assistenza', loading:'Un attimo…' });
+Object.assign(I18N.ar, { menuHotel:'فنادق', menuRoute:'مسار', menuInfo:'معلومات', menuAssist:'مساعدة', loading:'لحظة…' });
+Object.assign(I18N.zh, { menuHotel:'酒店', menuRoute:'路线', menuInfo:'信息', menuAssist:'协助', loading:'请稍候…' });
+Object.assign(I18N.ja, { menuHotel:'ホテル', menuRoute:'ルート', menuInfo:'情報', menuAssist:'サポート', loading:'お待ちください…' });
+
+// Écran d'avertissement du bouton d'assistance (acTitle / acText / acGo / acCancel).
+Object.assign(I18N.fr, { acTitle:'Appeler un conseiller ?', acText:"Un conseiller de l'agence va vous répondre en direct. Utilisez ce bouton si vous avez besoin d'aide : mobilité réduite, urgence, ou envie de parler à une personne.", acGo:'Appeler un conseiller', acCancel:'Non, merci' });
+Object.assign(I18N.en, { acTitle:'Call a staff member?', acText:"An advisor from the agency will answer you live. Use this button if you need help: reduced mobility, emergency, or you would like to talk to a person.", acGo:'Yes, call', acCancel:'Cancel' });
+Object.assign(I18N.es, { acTitle:'¿Llamar a un responsable?', acText:"Un asesor de la agencia le atenderá en directo. Use este botón si necesita ayuda: movilidad reducida, emergencia o ganas de hablar con una persona.", acGo:'Sí, llamar', acCancel:'Cancelar' });
+Object.assign(I18N.de, { acTitle:'Mitarbeiter rufen?', acText:"Ein Berater der Agentur antwortet Ihnen direkt. Nutzen Sie diese Taste, wenn Sie Hilfe brauchen: eingeschränkte Mobilität, Notfall oder Wunsch, mit einer Person zu sprechen.", acGo:'Ja, anrufen', acCancel:'Abbrechen' });
+Object.assign(I18N.it, { acTitle:'Chiamare un responsabile?', acText:"Un consulente dell'agenzia ti risponderà dal vivo. Usa questo pulsante se hai bisogno di aiuto: mobilità ridotta, emergenza o voglia di parlare con una persona.", acGo:'Sì, chiama', acCancel:'Annulla' });
+Object.assign(I18N.ar, { acTitle:'الاتصال بموظف؟', acText:"سيرد عليك مستشار من الوكالة مباشرة. استخدم هذا الزر إذا كنت بحاجة إلى مساعدة: حركة محدودة، حالة طارئة، أو رغبة في التحدث إلى شخص.", acGo:'نعم، اتصل', acCancel:'إلغاء' });
+Object.assign(I18N.zh, { acTitle:'呼叫工作人员？', acText:"中介的顾问将实时回复您。如需帮助，请使用此按钮：行动不便、紧急情况，或希望与真人交谈。", acGo:'是的，呼叫', acCancel:'取消' });
+Object.assign(I18N.ja, { acTitle:'係員を呼びますか？', acText:"派遣会社の担当者がその場で対応します。移動が困難な方、緊急時、または担当者と話したい場合にご利用ください。", acGo:'はい、呼ぶ', acCancel:'キャンセル' });
+
+// États de l'écran d'appel d'assistance (attente → communication établie).
+Object.assign(I18N.fr, { callWait:'J\'appelle un conseiller…', callWaitSub:'Restez devant moi, il arrive en ligne.', callOn:'Un conseiller vous écoute', callOnSub:'Vous pouvez lui parler.' });
+Object.assign(I18N.en, { callWait:'Waiting for a staff member…', callWaitSub:'Please hold, an agent will answer.', callOn:'Connected', callOnSub:'A staff member is on the line, go ahead.' });
+Object.assign(I18N.es, { callWait:'Esperando a un responsable…', callWaitSub:'No cuelgue, un agente le responderá.', callOn:'Comunicación establecida', callOnSub:'Un responsable está en línea, hable.' });
+Object.assign(I18N.de, { callWait:'Warten auf einen Mitarbeiter…', callWaitSub:'Bitte warten, ein Agent antwortet.', callOn:'Verbindung hergestellt', callOnSub:'Ein Mitarbeiter ist dran, sprechen Sie.' });
+Object.assign(I18N.it, { callWait:'In attesa di un responsabile…', callWaitSub:'Attenda, un agente risponderà.', callOn:'Comunicazione stabilita', callOnSub:'Un responsabile è in linea, parli.' });
+Object.assign(I18N.ar, { callWait:'في انتظار مسؤول…', callWaitSub:'يرجى الانتظار، سيرد أحد الموظفين.', callOn:'تم إنشاء الاتصال', callOnSub:'المسؤول على الخط، تفضل بالتحدث.' });
+Object.assign(I18N.zh, { callWait:'正在等待工作人员…', callWaitSub:'请稍候，客服将接听。', callOn:'已接通', callOnSub:'工作人员已在线，请讲话。' });
+Object.assign(I18N.ja, { callWait:'係員をお待ちください…', callWaitSub:'少々お待ちください、担当者が対応します。', callOn:'通話中', callOnSub:'係員が対応中です。お話しください。' });
+
+// Menu d'accueil : [clé i18n, icône, phrase injectée au robot comme si dite à l'oral]
+// Reprend telles quelles les 3 options de la question d'ouverture du prompt vocal
+// (SYSTEM_PROMPT_IINTERIM, config.py) — un visiteur pressé peut toucher au lieu de
+// répondre à voix haute, sans que le robot pose la question deux fois.
+// Pas d'entrée Assistance ici : le bouton SOS permanent (#assist-btn, toujours
+// visible dans la barre du bas) fait déjà ça — inutile de le dupliquer.
+const IDLE_MENU = [
+  ['menuRdv',     '📅', "J'ai un rendez-vous"],
+  ['menuInscrit', '📋', 'Je suis déjà inscrit chez i-intérim'],
+  ['menuMission', '💼', 'Je recherche une mission'],
+  ['menuBadge',   '🪪', 'Je viens pour une question de badge'],
+];
+const IDLE_LANGS = [
+  ['🇫🇷', 'fr', 'Parlez-moi en français'],
+  ['🇬🇧', 'en', 'Please speak English'],
+  ['🇪🇸', 'es', 'Háblame en español'],
+  ['🇩🇪', 'de', 'Sprich bitte Deutsch'],
+  ['🇮🇹', 'it', 'Parla italiano per favore'],
+  ['🇨🇳', 'zh', '请说中文'],
+  ['🇯🇵', 'ja', '日本語で話してください'],
+];
+function buildIdleMenu() {
+  const menu = document.getElementById('idle-menu');
+  const langs = document.getElementById('idle-langs');
+  if (menu) {
+    menu.innerHTML = '';
+    IDLE_MENU.forEach(([key, icon, phrase]) => {
+      const b = document.createElement('button');
+      const lib = document.createElement('span'); lib.textContent = t(key);
+      const hint = t(key + 'Hint');
+      if (hint && hint !== key + 'Hint') { const sm = document.createElement('small'); sm.textContent = hint; lib.appendChild(sm); }
+      const fl = document.createElement('span'); fl.className = 'fl'; fl.textContent = '›';
+      b.appendChild(lib); b.appendChild(fl);
+      if (phrase === null) {          // entrée Assistance → appel humain direct
+        b.classList.add('assist-menu');
+        b.addEventListener('click', startAssistance);
+      } else {
+        b.addEventListener('click', () => sendResponse(phrase));  // tap = demande vocale
+      }
+      menu.appendChild(b);
+    });
+  }
+  if (langs) {
+    langs.innerHTML = '';
+    IDLE_LANGS.forEach(([flag, code, phrase]) => {
+      const b = document.createElement('button');
+      b.textContent = flag; b.title = code;
+      b.addEventListener('click', () => { setLang(code); sendResponse(phrase); });
+      langs.appendChild(b);
+    });
+  }
+}
+
+// Retour automatique en veille après inactivité (écran propre pour le suivant).
+let idleTimer = null;
+const IDLE_MS = 90000;   // 90 s sans aucun événement -> retour à l'accueil
+function resetIdleTimer() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(fullReset, IDLE_MS);
+}
+
+// Nouvelle session : après 90 s SANS aucune interaction (ni voix ni tap), on
+// efface tout pour le visiteur suivant (confidentialité + écran propre).
+function fullReset() {
+  if (viewMode === 'call') return;   // appel humain en cours → on ne réinitialise pas
+  resetScreen();
+  fetch('/reset', { method: 'POST', headers: { 'X-Admin-Token': ADMIN_TOKEN } }).catch(() => {});   // efface aussi côté serveur
+}
+
+// Écran remis à l'accueil, sans toucher au serveur : utilisé aussi au changement
+// de visiteur (message SSE session_reset, mémoire des visiteurs côté robot).
+function resetScreen() {
+  if (viewMode === 'call') return;
+  fermerConfirmation();              // referme l'avertissement resté ouvert (visiteur parti)
+  currentContent = { type: 'idle' };
+  setChoices([]);
+  document.getElementById('chat-view').innerHTML = '';   // efface la conversation
+  lastUserMessage = 'Aucune question';
+  lastRobotMessage = 'Aucune réponse';
+  setLang('fr');            // langue remise par défaut
+  setViewMode('menu');      // retour à l'accueil
+}
+
+// Toast de confirmation discret (feedback des actions tactiles).
+let _toastTimer = null;
+let _loadingTimer = null;   // garde-fou anti-blocage de l'overlay "Réflexion"
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('on'), 1900);
+}
+
+// ── Bandeau sous-titre ───────────────────────────────────────────────────
+// Remplace l'ancien historique complet par le seul dernier échange, toujours
+// visible (le contenu principal n'a plus besoin de lui céder la place).
+// Un court fondu marque le changement de texte sans à-coup de mise en page.
+let lastUserMessage = "Aucune question";
+let lastRobotMessage = "Aucune réponse";
+
+function appendBubble(role, text) {
+  if (role === 'user') lastUserMessage = text;
+  if (role === 'assistant') lastRobotMessage = text;
+  addChatMessage(role, text);   // alimente la vue conversation (accessible via 💬)
+}
+
+// ── Vue conversation (historique complet) + bascule ──────────────────────
+function addChatMessage(role, text) {
+  const cv = document.getElementById('chat-view');
+  const empty = cv.querySelector('.chat-empty'); if (empty) empty.remove();
+  const m = document.createElement('div');
+  m.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
+  const av = document.createElement('div'); av.className = 'av';
+  av.textContent = role === 'user' ? '' : 'i';
+  const b = document.createElement('div'); b.className = 'bubble'; b.textContent = String(text).replace(/ ([?!:;»])/g, ' $1');
+  m.appendChild(av); m.appendChild(b);
+  cv.appendChild(m);
+  if (viewMode === 'chat') cv.scrollTop = cv.scrollHeight;
+}
+
+// Sélecteur à 3 états : Menu (accueil), Affichage (contenu robot), Discussion.
+function setViewMode(mode) {
+  viewMode = mode;
+  applyView();
+}
+
+function applyView() {
+  document.body.dataset.vue = viewMode;
+  document.getElementById('home-btn').classList.toggle('active', viewMode === 'menu');
+  document.getElementById('view-info').classList.toggle('active', viewMode === 'info');
+  document.getElementById('view-chat').classList.toggle('active', viewMode === 'chat');
+  if (viewMode === 'call') {
+    showView(callView);                      // appel humain : prioritaire sur tout
+  } else if (viewMode === 'chat') {
+    showView(chatView);
+    chatView.scrollTop = chatView.scrollHeight;
+  } else if (viewMode === 'info') {
+    renderContent(currentContent);          // le dernier contenu (carte/liste/QR…)
+  } else {
+    renderContent({ type: 'idle' });         // menu = écran d'accueil
+  }
+}
+
+// Menu = accueil (n'efface PAS le contenu : Affichage le retrouve).
+document.getElementById('home-btn').addEventListener('click', () => { setViewMode('menu'); setChoices([]); });
+document.getElementById('view-info').addEventListener('click', () => setViewMode('info'));
+document.getElementById('view-chat').addEventListener('click', () => setViewMode('chat'));
+
+// ── Appel d'assistance : mise en relation vocale avec un responsable ──────
+// La tablette rejoint un salon Jitsi en AUDIO seul (conteneur invisible) ; le son
+// sort par ses haut-parleurs. Pendant ce temps l'IA est en sourdine côté robot.
+let callObj = null;            // objet d'appel Daily (mode callObject, sans iframe)
+let raccrochageEnCours = false;  // anti-double-raccrochage (voir closeCall)
+
+// Remonte au robot ce qui se passe dans le navigateur (kiosque = pas de console).
+function clog(msg) {
+  console.log('[APPEL]', msg);
+  fetch('/clientlog', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ msg: '' + msg }),
+  }).catch(() => {});
+}
+
+function loadDaily(cb) {
+  if (window.DailyIframe) return cb();
+  const s = document.createElement('script');
+  s.src = 'https://unpkg.com/@daily-co/daily-js';
+  s.onload = cb;
+  s.onerror = () => clog('ERREUR: daily-js injoignable (pas d internet ?)');
+  document.head.appendChild(s);
+}
+
+// Sonde micro : si la WebView refuse getUserMedia, l'appel est muet et on ne le
+// saurait pas autrement. On teste AVANT l'appel pour nommer la panne précisément.
+function probeMic() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    clog('ERREUR: getUserMedia indisponible (contexte non sécurisé ?)');
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+    .then((st) => {
+      clog('MICRO OK (' + st.getAudioTracks().length + ' piste)');
+      st.getTracks().forEach((t) => t.stop());   // libère avant que Jitsi le reprenne
+    })
+    .catch((e) => clog('ERREUR MICRO: ' + e.name + ' — ' + e.message));
+}
+
+// En mode callObject, daily-js ne fabrique AUCUNE interface : il ne joue donc pas
+// tout seul la voix des autres participants. C'est à nous de brancher chaque piste
+// audio distante sur un <audio> — sans ça l'appel se connecte mais reste muet.
+function attacherAudio(ev) {
+  if (!ev || !ev.track || ev.track.kind !== 'audio') return;
+  if (ev.participant && ev.participant.local) return;   // pas notre propre micro (larsen)
+  const el = document.createElement('audio');
+  el.autoplay = true;
+  el.playsInline = true;
+  el.dataset.sid = ev.participant ? ev.participant.session_id : '';
+  el.srcObject = new MediaStream([ev.track]);
+  document.getElementById('call-audio').appendChild(el);
+  el.play().catch((e) => clog('lecture audio refusée: ' + e.name));
+  clog('voix du responsable branchée');
+}
+
+function detacherAudio(ev) {
+  const sid = ev && ev.participant ? ev.participant.session_id : null;
+  const holder = document.getElementById('call-audio');
+  holder.querySelectorAll('audio').forEach((el) => {
+    if (!sid || el.dataset.sid === sid) { el.srcObject = null; el.remove(); }
+  });
+}
+
+// Bascule l'écran d'appel entre "en attente" (le responsable n'a pas encore
+// décroché) et "communication établie" (il a rejoint) — pour que le visiteur
+// voie quand quelqu'un est là. Multilingue.
+function setCallStatus(status) {
+  const cv = document.getElementById('call-view');
+  const t = I18N[currentLang] || I18N.fr;
+  const on = (status === 'connected');
+  cv.classList.toggle('connected', on);
+  cv.classList.toggle('waiting', !on);
+  document.getElementById('call-icon').textContent = on ? '🟢' : '📞';
+  document.getElementById('call-title').textContent = on ? t.callOn : t.callWait;
+  document.getElementById('call-hint').textContent = on ? t.callOnSub : t.callWaitSub;
+}
+
+function startCall(info) {
+  document.getElementById('assist-confirm').classList.remove('on');   // l'appel démarre → plus d'avertissement
+  document.getElementById('call-motif').textContent = info.motif || '';
+  setCallStatus('waiting');   // au départ : en attente que le responsable décroche
+  setChoices([]);
+  setViewMode('call');
+  clog('Ouverture appel, salon=' + info.room);
+  probeMic();
+
+  // audio='robot' : le Jetson a déjà rejoint le salon avec le micro et le
+  // haut-parleur du robot. La tablette ne doit SURTOUT pas rejoindre aussi —
+  // deux participants dans la même pièce = larsen immédiat. Elle se contente
+  // d'afficher l'écran d'appel et le bouton Raccrocher.
+  if (info.audio === 'robot') { clog('audio par le ROBOT — la tablette n en fait pas partie'); return; }
+
+  if (!info.url) { clog('ERREUR: aucune URL de salon (DAILY_API_KEY manquante ?)'); return; }
+
+  loadDaily(() => {
+    document.getElementById('call-audio').innerHTML = '';
+    try {
+      // callObject = AUCUNE iframe. C'est ce qui débloque tout : les serveurs
+      // Jitsi gratuits refusaient l'intégration en iframe (X-Frame-Options).
+      callObj = window.DailyIframe.createCallObject({
+        audioSource: true,     // micro de la tablette
+        videoSource: false,    // pas de caméra du tout
+      });
+
+      callObj.on('joined-meeting', () => clog('SALON REJOINT ✓'));
+      callObj.on('participant-joined', (e) => {
+        clog('participant arrivé: ' + (e && e.participant && e.participant.user_name));
+        setCallStatus('connected');   // mode audio tablette : le responsable a rejoint
+      });
+      callObj.on('track-started', attacherAudio);
+      callObj.on('track-stopped', detacherAudio);
+      // Le responsable raccroche de son côté → le visiteur ne doit pas rester
+      // seul dans un salon vide en attendant le watchdog : on ferme aussi ici.
+      callObj.on('participant-left', (e) => {
+        detacherAudio(e);
+        const p = callObj ? callObj.participants() : {};
+        const distants = Object.keys(p).filter((k) => k !== 'local').length;
+        clog('participant parti — reste ' + distants + ' interlocuteur(s)');
+        if (distants === 0) { clog('le responsable a raccroché → fin d appel'); closeCall(true); }
+      });
+      callObj.on('error', (e) => clog('ERREUR DAILY: ' + JSON.stringify(e)));
+      // Le responsable raccroche / la session se ferme → on réveille l'IA
+      callObj.on('left-meeting', () => closeCall(true));
+
+      callObj.join({ url: info.url, userName: 'Robot G1', startVideoOff: true })
+        .catch((e) => clog('ERREUR join: ' + e));
+    } catch (e) {
+      clog('ERREUR instanciation Daily: ' + e);
+    }
+  });
+}
+
+// notifyServer=true → prévient le robot (retire le verrou, l'IA se réveille).
+function closeCall(notifyServer) {
+  // Un même raccrochage déclenche souvent 'participant-left' PUIS 'left-meeting' :
+  // sans ce garde-fou on posterait /call/end deux fois.
+  if (raccrochageEnCours) return;
+  raccrochageEnCours = true;
+  setTimeout(() => { raccrochageEnCours = false; }, 3000);
+
+  if (callObj) {
+    const c = callObj;
+    callObj = null;                    // avant leave() : 'left-meeting' ne doit pas reboucler
+    try { c.leave().then(() => c.destroy()).catch(() => c.destroy()); } catch (e) {}
+  }
+  const holder = document.getElementById('call-audio');
+  if (holder) holder.innerHTML = '';   // retire aussi les <audio> distants
+  if (notifyServer) fetch('/call/end', { method: 'POST', headers: { 'X-Admin-Token': ADMIN_TOKEN } }).catch(() => {});
+  setViewMode('menu');
+}
+
+document.getElementById('call-hangup').addEventListener('click', () => closeCall(true));
+
+// Déclenchement TACTILE de l'assistance : direct (POST /call/start), sans passer
+// par l'IA → marche même si le robot n'a pas compris, ou si la personne ne peut
+// pas parler. Le robot renverra ensuite l'événement SSE {call} qui ouvre l'écran.
+// Motif + langue de l'appel en attente de confirmation (rempli soit par le
+// bouton 🆘, soit par la demande vocale reçue en SSE).
+let pendingAssist = null;
+
+// Affiche l'écran d'avertissement. Employé par les DEUX voies de déclenchement
+// (bouton tactile ET demande vocale) → un seul point de confirmation.
+function showAssistConfirm(motif, langue) {
+  pendingAssist = { motif: motif, langue: langue || currentLang };
+  const t = I18N[pendingAssist.langue] || I18N[currentLang] || I18N.fr;
+  document.getElementById('ac-title').textContent = t.acTitle;
+  document.getElementById('ac-text').textContent = t.acText;
+  document.getElementById('ac-go').textContent = t.acGo;
+  document.getElementById('ac-cancel').textContent = t.acCancel;
+  document.getElementById('assist-confirm').classList.add('on');
+}
+
+// Bouton 🆘 (tactile) : demande d'assistance via l'écran d'avertissement.
+function startAssistance() {
+  showAssistConfirm("Demande d'assistance (bouton tablette)", currentLang);
+}
+
+function fermerConfirmation() {
+  document.getElementById('assist-confirm').classList.remove('on');
+  pendingAssist = null;
+  // Oublie côté serveur la demande vocale en attente : sinon un rechargement de
+  // page la ferait réapparaître (elle est mémorisée pour survivre au reload).
+  fetch('/assist/cancel', { method: 'POST' }).catch(() => {});
+}
+
+function lancerAppelAssistance() {
+  const a = pendingAssist || { motif: "Demande d'assistance", langue: currentLang };
+  document.getElementById('assist-confirm').classList.remove('on');
+  pendingAssist = null;
+  showToast('🆘');
+  fetch('/call/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Admin-Token': ADMIN_TOKEN },
+    body: JSON.stringify({ motif: a.motif, langue: a.langue }),
+  }).catch(err => console.error('[APPEL] démarrage :', err));
+}
+
+document.getElementById('assist-btn').addEventListener('click', startAssistance);
+document.getElementById('ac-go').addEventListener('click', lancerAppelAssistance);
+document.getElementById('ac-cancel').addEventListener('click', fermerConfirmation);
+// Toucher le fond sombre (hors de la boîte) = annuler.
+document.getElementById('assist-confirm').addEventListener('click', (e) => {
+  if (e.target.id === 'assist-confirm') fermerConfirmation();
+});
+
+// ── Notation de la dernière réponse (avis) ──────────────────────────────
+function sendRating(score) {
+  fetch('/api/rating', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note: score, question: lastUserMessage, reponse: lastRobotMessage }),
+  }).then(() => {
+    document.getElementById('stars-container').style.display = 'none';
+    document.getElementById('rating-merci').style.display = 'block';
+    setTimeout(() => {
+      document.getElementById('rating-merci').style.display = 'none';
+      document.getElementById('stars-container').style.display = 'flex';
+    }, 2500);
+  }).catch(err => console.error('Erreur envoi note:', err));
+}
+
+document.querySelectorAll('#stars-container span').forEach(el => {
+  el.addEventListener('click', () => sendRating(parseInt(el.dataset.score, 10)));
+});
+
+function setAiStatus(status) {
+  currentStatus = status;
+  aiStatusEl.className = 'status--' + status;
+  aiLabelEl.textContent = t(status) || '';
+  const ld = document.getElementById('loading');
+  if (ld) {
+    ld.classList.toggle('on', status === 'reflechit');  // overlay chargement (fondu)
+    // Sécurité : jamais bloqué en "Réflexion" au-delà de 15 s (tour sans parole).
+    clearTimeout(_loadingTimer);
+    if (status === 'reflechit') _loadingTimer = setTimeout(() => ld.classList.remove('on'), 15000);
+  }
+  if (status !== 'parle') flushChoices();   // le robot a fini sa phrase → affiche les boutons en attente
+}
+
+// Utilisé uniquement par les boutons tactiles (choix rapides) — la tablette
+// n'a pas de micro/voix à elle : le vrai robot a déjà les siens (micro,
+// haut-parleur, IA de conversation dans main.py/events.py). Ici, on
+// n'envoie que la réponse d'un tap tactile, en alternative à l'oral.
+// Saisie libre : toujours disponible, indépendamment des boutons proposés —
+// utile quand la question n'a pas de forme oui/non (ex: "QR code ou vocal ?"
+// alors que le réflexe code n'a affiché que Oui/Non par erreur, ou toute
+// réponse qui ne rentre pas dans un bouton prédéfini). Même chemin que les
+// boutons/le clavier structuré : sendResponse() → /respond → input_queue.
+document.getElementById('free-text-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = document.getElementById('free-text-input');
+  const value = inp.value.trim();
+  if (!value) return;
+  inp.value = '';
+  sendResponse(value);
+});
+
+function sendResponse(text) {
+  setChoices([]);  // masquage optimiste — évite un double-clic pendant l'aller-retour réseau
+  showToast('✓');  // feedback tactile immédiat
+  setViewMode('chat');   // un tap (menu / choix) = une demande → montre la Discussion
+  fetch('/respond', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Admin-Token': ADMIN_TOKEN },
+    body: JSON.stringify({ text }),
+  }).then(r => {
+    // 401 : main.py a été relancé et la page garde l'ancien jeton → les
+    // touchers étaient perdus en silence. On recharge pour reprendre le bon.
+    if (r.status === 401) location.reload();
+  }).catch(err => console.error('Erreur envoi réponse:', err));
+}
+
+// Génère un bouton par option reçue de proposer_choix() — s'adapte à
+// n'importe quelle question fermée (oui/non, mode de transport, etc.),
+// pas juste un binaire fixe. Le dernier bouton d'une liste de 2 (typiquement
+// "Non") est stylé en secondaire pour ne pas donner un poids visuel égal à
+// un simple refus.
+// Icône automatique selon le libellé (le robot envoie du texte simple ; on
+// enjolive l'affichage sans changer la valeur renvoyée). Sert surtout aux
+// choix fréquents : modes de transport, oui/non, langues.
+const CHOICE_ICONS = [
+  [/\b(à|a) pied|marche|foot|walk|\bpie\b|fuß|piedi|徒歩/i, '🚶'],
+  [/voiture|\bcar\b|coche|\bauto\b|macchina|車/i, '🚗'],
+  [/transport|transit|\bbus\b|m(é|e)tro|\brer\b|tram|öffentlich|trasporto|transporte|公共/i, '🚌'],
+  [/v(é|e)lo|\bbike\b|bici|fahrrad|自転車|自行车/i, '🚲'],
+  [/taxi|vtc/i, '🚕'],
+  [/train|sncf/i, '🚆'],
+  [/avion|\bvol\b|flight|plane/i, '✈️'],
+  [/^\s*(oui|yes|sí|si|ja|sì|はい|是)\b|d'accord|\bok\b/i, '✅'],
+  [/^\s*(non|no|nein|いいえ|否)\b|annuler|cancel/i, '✖️'],
+  [/fran(ç|c)ais|french/i, '🇫🇷'],
+  [/anglais|english/i, '🇬🇧'],
+];
+function iconFor(label) {
+  for (const [re, ic] of CHOICE_ICONS) if (re.test(label)) return ic;
+  return '';
+}
+
+// Les boutons du RÉFLEXE (Oui/Non, modes de transport) sont envoyés en français
+// par le robot → on TRADUIT l'affichage dans la langue courante. La valeur
+// renvoyée au robot reste le libellé d'origine (il la comprend). Les libellés
+// libres d'un proposer_choix (déjà dans la bonne langue) ne matchent pas → tels quels.
+// Injectée par le serveur depuis choices.py (source unique, partagée avec le
+// prompt système et le schéma du tool proposer_choix) — ne pas recopier ici.
+const CHOICE_LABELS = {{ choice_labels | safe }};
+function displayLabel(label) {
+  const m = CHOICE_LABELS[label];
+  return (m && (m[currentLang] || m.en)) || label;
+}
+
+function setChoices(options) {
+  choiceButtonsEl.innerHTML = '';
+  if (!options || options.length === 0) {
+    choiceButtonsEl.style.display = 'none';
+    return;
+  }
+  options.forEach((label, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const ic = '';   // refonte 2026-11-24 : pas d'émojis sur les réponses
+    const disp = displayLabel(label);                   // libellé traduit dans la langue courante
+    btn.textContent = ic ? ic + '  ' + disp : disp;     // affichage enjolivé + traduit
+    btn.style.animationDelay = (i * 70) + 'ms';         // apparition en cascade
+    if (options.length === 2 && i === options.length - 1) btn.classList.add('secondary');
+    btn.addEventListener('click', () => sendResponse(label));  // valeur propre renvoyée
+    choiceButtonsEl.appendChild(btn);
+  });
+  choiceButtonsEl.style.display = 'flex';
+}
+
+// Les boutons ne doivent apparaître QUE quand le robot a fini de parler, pas
+// pendant qu'il énonce la question. On met les options en attente si le robot
+// parle encore, et on les affiche quand son état quitte "parle".
+let pendingChoices = null;
+function receiveChoices(options) {
+  if (!options || options.length === 0) { pendingChoices = null; setChoices([]); return; }
+  pendingChoices = options;
+  if (currentStatus !== 'parle') flushChoices();   // robot déjà silencieux → affiche tout de suite
+}
+function flushChoices() {
+  if (pendingChoices) { setChoices(pendingChoices); pendingChoices = null; }
+}
+
+// Cross-fade : une seule vue active à la fois (les autres se fondent en sortie).
+const CARD_VIEWS = [idleEl, textView, qrView, planView, inputView, calendarView, chatView, callView];
+function showView(el) {
+  CARD_VIEWS.forEach(v => v.classList.toggle('is-active', v === el));
+}
+
+// Clavier structuré (demander_saisie) : un <input> natif par champ — le
+// clavier Android s'ouvre tout seul au focus, pas besoin d'un widget custom.
+function renderInputView(state) {
+  document.getElementById('input-titre').textContent = state.titre || '';
+  const container = document.getElementById('input-fields');
+  container.innerHTML = '';
+  (state.champs || []).forEach((label, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'input-field';
+    const lab = document.createElement('label');
+    lab.textContent = label;
+    lab.htmlFor = 'input-field-' + i;
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = 'input-field-' + i;
+    inp.autocomplete = 'off';
+    wrap.appendChild(lab);
+    wrap.appendChild(inp);
+    container.appendChild(wrap);
+  });
+  document.getElementById('input-submit').textContent = t('valider');
+  // Focus le premier champ pour ouvrir directement le clavier Android (léger
+  // délai : laisse le temps au cross-fade de vue de démarrer).
+  const first = container.querySelector('input');
+  if (first) setTimeout(() => first.focus(), 300);
+}
+
+// La saisie repart EXACTEMENT comme un tap sur un bouton (sendResponse déjà
+// défini plus haut) : le serveur ne sait rien du contenu, c'est le LLM qui
+// interprète le texte reçu, comme une réponse dite au micro.
+document.getElementById('input-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const parts = Array.from(document.querySelectorAll('#input-fields .input-field'))
+    .map(f => ({ label: f.querySelector('label').textContent, value: f.querySelector('input').value.trim() }))
+    .filter(f => f.value)
+    .map(f => `${f.label} : ${f.value}`);
+  if (parts.length === 0) return;   // rien saisi → on ignore le submit
+  sendResponse(parts.join('. ') + '.');
+});
+
+// Calendrier interactif (afficher_calendrier_rdv) : un bouton par créneau
+// libre, calé sur _free_slots de calendar_tool.py (même source de vérité que
+// le tool). Le tap repart EXACTEMENT comme un choix/clavier (sendResponse) —
+// le serveur ne connaît pas le sens du texte, seul le LLM l'interprète.
+// Navigation jour par jour (flèches) : appelle /api/rdv-slots DIRECTEMENT,
+// sans repasser par le robot/LLM — instantané, borné à [min_date_iso,
+// max_date_iso] (~3 semaines, fixé par afficher_calendrier_rdv), et saute
+// automatiquement les jours fermés (week-end) plutôt que d'afficher une
+// page vide sur laquelle il n'y aurait rien à taper.
+let _calNav = null;   // { date_iso, min, max } de la vue calendrier courante
+
+function renderCalendarView(state) {
+  document.getElementById('calendar-titre').textContent = state.titre || '';
+  _calNav = { date_iso: state.date_iso, min: state.min_date_iso, max: state.max_date_iso };
+  renderCalendarDay(state);
+}
+
+function renderCalendarDay(state) {
+  document.getElementById('calendar-date').textContent = state.date_label || '';
+  const container = document.getElementById('calendar-slots');
+  const emptyEl = document.getElementById('calendar-empty');
+  container.innerHTML = '';
+  const slots = state.slots || [];
+  if (slots.length === 0) {
+    container.style.display = 'none';
+    emptyEl.style.display = 'block';
+    emptyEl.textContent = t('aucunCreneau') || 'Aucun créneau disponible ce jour-là.';
+  } else {
+    container.style.display = 'flex';
+    emptyEl.style.display = 'none';
+    slots.forEach((slot, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calendar-slot';
+      btn.textContent = slot;
+      btn.style.animationDelay = (i * 30) + 'ms';
+      btn.addEventListener('click', () => {
+        sendResponse(`Je choisis le créneau ${state.date_label} à ${slot}.`);
+      });
+      container.appendChild(btn);
+    });
+  }
+  const prevBtn = document.getElementById('calendar-prev');
+  const nextBtn = document.getElementById('calendar-next');
+  if (_calNav) {
+    prevBtn.disabled = !_calNav.min || _calNav.date_iso <= _calNav.min;
+    nextBtn.disabled = !_calNav.max || _calNav.date_iso >= _calNav.max;
+  }
+}
+
+async function _navigateCalendar(deltaDays) {
+  if (!_calNav) return;
+  const btn = deltaDays < 0 ? document.getElementById('calendar-prev') : document.getElementById('calendar-next');
+  if (btn.disabled) return;
+  let d = new Date(_calNav.date_iso + 'T12:00:00');   // midi : jamais de décalage de jour par fuseau
+  // Avance/recule d'un jour à la fois et SAUTE les jours fermés (l'API renvoie
+  // closed:true) — jusqu'à 8 essais pour ne pas boucler indéfiniment si la
+  // fenêtre entière est fermée (ne devrait jamais arriver avec _SAMY_HOURS).
+  for (let tries = 0; tries < 8; tries++) {
+    d.setDate(d.getDate() + deltaDays);
+    const iso = d.toISOString().slice(0, 10);
+    if (_calNav.min && iso < _calNav.min) return;
+    if (_calNav.max && iso > _calNav.max) return;
+    try {
+      const r = await fetch('/api/rdv-slots?date=' + iso);
+      const data = await r.json();
+      if (data.error) return;
+      _calNav.date_iso = iso;
+      if (data.closed) continue;   // jour fermé → essaie le suivant dans la même direction
+      renderCalendarDay({ date_label: data.date_label, date_iso: data.date_iso, slots: data.slots });
+      return;
+    } catch (e) {
+      return;
+    }
+  }
+}
+
+document.getElementById('calendar-prev').addEventListener('click', () => _navigateCalendar(-1));
+document.getElementById('calendar-next').addEventListener('click', () => _navigateCalendar(1));
+
+function renderContent(state) {
+  if (state.type === 'text') {
+    document.getElementById('text-titre').textContent   = state.titre || '';
+    document.getElementById('text-contenu').textContent = state.contenu || '';
+    document.querySelector('#text-view .text-qr-block').style.display = state.qr_url ? '' : 'none';
+    if (state.qr_url) {
+      document.getElementById('text-qr').src = state.qr_url + '?t=' + Date.now();
+      document.getElementById('text-qr-caption').textContent = t('qrText');
+    }
+    showView(textView);
+  } else if (state.type === 'qr') {
+    document.getElementById('qr-titre').textContent = state.titre || '';
+    document.getElementById('qr-image').src = state.image_url + '?t=' + Date.now();
+    showView(qrView);
+  } else if (state.type === 'plan') {
+    document.getElementById('plan-titre').textContent = state.titre || '';
+    const mapEl = document.getElementById('plan-map');
+    const imgEl = document.getElementById('plan-image');
+    // Carte interactive (iframe) si dispo, sinon repli sur l'image statique.
+    if (state.embed_url) {
+      // Ne recharge l'iframe QUE si la carte change réellement — évite un
+      // rechargement (et un reset du zoom) à chaque re-render / reconnexion SSE.
+      if (mapEl.getAttribute('data-src') !== state.embed_url) {
+        mapEl.src = state.embed_url;
+        mapEl.setAttribute('data-src', state.embed_url);
+      }
+      mapEl.style.display = 'block';
+      imgEl.style.display = 'none';
+    } else {
+      mapEl.removeAttribute('src');
+      mapEl.style.display = 'none';
+      imgEl.src = state.image_url + '?t=' + Date.now();
+      imgEl.style.display = 'block';
+    }
+    document.getElementById('plan-qr').src = state.qr_url + '?t=' + Date.now();
+    showView(planView);
+  } else if (state.type === 'input') {
+    renderInputView(state);
+    showView(inputView);
+  } else if (state.type === 'calendar') {
+    renderCalendarView(state);
+    showView(calendarView);
+  } else {
+    showView(idleEl);
+  }
+}
+
+// État initial injecté par le serveur (évite un écran vide le temps que le SSE se connecte)
+// json.dumps() produit un objet JS valide tel quel, pas besoin de JSON.parse.
+const initialState    = {{ initial_state | safe }};
+const initialStatus   = {{ initial_status | safe }};
+const initialChoices = {{ initial_choices | safe }};
+const initialChat    = {{ initial_chat | safe }};
+// Token admin (voir tablet_server/server.py) : renvoyé par cette page sur ses
+// propres appels /respond, /call/*, /reset — un visiteur normal ne le voit
+// jamais différemment, seul un tiers hors de cette page en serait privé.
+const ADMIN_TOKEN     = {{ admin_token | safe }};
+// État initial : si le serveur a déjà un contenu, on l'affiche ; sinon accueil.
+if (initialState && initialState.type && initialState.type !== 'idle') {
+  currentContent = initialState; viewMode = 'info';
+} else {
+  viewMode = 'menu';
+}
+applyView();
+setAiStatus(initialStatus);
+setChoices([]);   // démarrage propre : jamais de boutons hérités au chargement
+initialChat.forEach(m => appendBubble(m.role, m.text));
+buildIdleMenu();
+resetIdleTimer();
+
+// Toute interaction tactile/clavier (pas seulement la voix/robot) repousse le
+// retour en veille → le reset n'a lieu qu'après 90 s SANS rien du tout.
+['pointerdown', 'touchstart', 'keydown'].forEach(ev =>
+  document.addEventListener(ev, resetIdleTimer, { passive: true }));
+
+// Clavier : en écrivant, on veut voir la Discussion (pas le menu d'accueil), et
+// le dernier message doit rester visible quand la page rétrécit / s'agrandit.
+document.getElementById('free-text-input').addEventListener('focus', () => {
+  if (viewMode === 'menu') setViewMode('chat');
+});
+new ResizeObserver(() => {
+  if (viewMode === 'chat') chatView.scrollTop = chatView.scrollHeight;
+}).observe(chatView);
+
+let _ignoreNextChoices = false;
+let _sseFails = 0;   // échecs de connexion SSE consécutifs (→ recharge si le serveur est durablement mort)
+
+// Niveau de batterie (en-tête). b = {soc, charging} ou null (inconnu → masqué).
+function setBattery(b) {
+  const el = document.getElementById('battery');
+  if (!el) return;
+  if (!b || typeof b.soc !== 'number') { el.hidden = true; return; }
+  const soc = Math.max(0, Math.min(100, Math.round(b.soc)));
+  el.hidden = false;
+  el.querySelector('.bat-fill').style.width = soc + '%';
+  el.querySelector('.bat-pct').textContent = soc + ' %';
+  el.classList.toggle('charging', !!b.charging);
+  el.classList.toggle('low', !b.charging && soc <= 30 && soc > 15);
+  el.classList.toggle('crit', !b.charging && soc <= 15);
+  el.setAttribute('aria-label', 'Batterie ' + soc + ' %' + (b.charging ? ', en charge' : ''));
+}
+
+function connect() {
+  const es = new EventSource('/events');
+  es.onopen = () => {
+    statusEl.textContent = '';
+    _sseFails = 0;               // reconnexion réussie → on repart de zéro
+    _ignoreNextChoices = true;   // ignore les boutons "restaurés" à la connexion (état serveur périmé)
+  };
+  es.onmessage = (e) => {
+    resetIdleTimer();   // toute activité repousse le retour en veille
+    const msg = JSON.parse(e.data);
+    if (msg.display) {
+      const d = msg.display;
+      if (d.type && d.type !== 'idle') {
+        currentContent = d;          // nouveau contenu du robot
+        setViewMode('info');         // → bascule sur Affichage pour le montrer
+      } else {
+        currentContent = { type: 'idle' };
+        setViewMode('menu');         // le robot est revenu à l'accueil
+      }
+    }
+    else if ('battery' in msg) { setBattery(msg.battery); }
+    else if (msg.status) { setAiStatus(msg.status); }
+    else if (msg.assist_confirm) { showAssistConfirm(msg.assist_confirm.motif, msg.assist_confirm.langue); }  // demande vocale → écran d'avertissement
+    else if (msg.call) { startCall(msg.call); }          // mise en relation humaine
+    else if (msg.call_status) { setCallStatus(msg.call_status); }  // attente → communication établie
+    else if (msg.call_end) { closeCall(false); }         // le robot a mis fin à l'appel
+    else if (msg.session_reset) { resetScreen(); }       // changement de visiteur
+    else if (msg.lang_user) {
+      // Langue détectée dans la VOIX du visiteur → canal PRIORITAIRE : toujours
+      // appliqué, y compris un retour au français (c'est ce qu'il parle vraiment).
+      setLang(msg.lang_user);
+    }
+    else if (msg.lang) {
+      // VERROU ANTI-DÉRIVE : le robot peut repasser au français par erreur (biais
+      // du modèle). On IGNORE un retour au 'fr' tant que l'interface est dans une
+      // AUTRE langue. Le français ne revient QUE via le reset (90s), un tap sur 🇫🇷,
+      // ou la VOIX du visiteur (canal lang_user ci-dessus). Un vrai changement vers
+      // une autre langue (en→es…) reste appliqué.
+      if (!(msg.lang === 'fr' && currentLang !== 'fr')) setLang(msg.lang);
+    }
+    else if ('choices' in msg) {
+      if (_ignoreNextChoices) { _ignoreNextChoices = false; receiveChoices([]); }  // burst de connexion → on démarre propre
+      else receiveChoices(msg.choices);
+    }
+    else if (msg.chat) {
+      appendBubble(msg.chat.role, msg.chat.text);
+      // L'utilisateur vient de poser une question (voix) → on passe en vue
+      // Discussion (il voit le dialogue) + on retire les boutons de choix.
+      // Si le robot produit ensuite un contenu (carte/liste), la réception du
+      // "display" rebascule automatiquement sur Affichage.
+      if (msg.chat.role === 'user') { setChoices([]); setViewMode('chat'); }
+    }
+  };
+  es.onerror = () => {
+    statusEl.textContent = 'Un instant, je me reconnecte…';
+    es.close();
+    _sseFails++;
+    // Serveur durablement absent (main.py arrêté) → on RECHARGE la page au lieu de
+    // laisser une interface figée non fonctionnelle. Si le serveur est toujours
+    // mort → Fully affiche "page introuvable" (et retente toutes les 3s). S'il est
+    // revenu → on récupère l'interface fraîche. ~6 échecs ≈ 6s de coupure réelle.
+    if (_sseFails >= 6) { location.reload(); return; }
+    setTimeout(connect, 1000);
+  };
+}
+connect();
+
+// ── Sonde active de disponibilité du serveur ────────────────────────────────
+// À travers le tunnel USB, le SSE ne détecte PAS toujours la mort du serveur
+// (connexion TCP semi-ouverte → onerror ne se déclenche pas). On PING donc
+// activement : un fetch vers un serveur mort échoue tout de suite. Après 3
+// échecs consécutifs (~12s) → on recharge. Serveur toujours mort → « page
+// introuvable » ; serveur revenu → interface fraîche.
+let _pingFails = 0;
+setInterval(() => {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 3000);
+  fetch('/ping?t=' + Date.now(), { cache: 'no-store', signal: ctrl.signal })
+    .then((r) => { clearTimeout(t); if (r.ok) _pingFails = 0; else if (++_pingFails >= 3) location.reload(); })
+    .catch(() => { clearTimeout(t); if (++_pingFails >= 3) location.reload(); });
+}, 4000);
+</script>
+</body>
+</html>

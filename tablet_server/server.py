@@ -55,6 +55,7 @@ templates = Jinja2Templates(directory=os.path.join(_BASE_DIR, "templates"))
 # ── État courant + abonnés SSE ──────────────────────────────────────────────
 _current_state = {"type": "idle"}
 _current_status = "ecoute"
+_current_battery = None   # {"soc": %, "charging": bool} ou None (inconnu) — voir push_battery
 _current_lang = "fr"   # langue de l'interface (pilotée par l'agent)
 _current_call = None   # appel d'assistance en cours : {room, url, motif} ou None
 _pending_confirm = None  # avertissement d'assistance vocal en attente : {motif, langue} ou None
@@ -146,11 +147,28 @@ async def _on_startup():
         print("[SERVER] télémétrie non démarrée : {}".format(e))
 
 
+def _page_for_mode():
+    """Une interface par projet : iinterim.html (agence i-intérim, français,
+    rendez-vous/inscription/mission), cdg.html (aéroport CDG, « Charly »,
+    multilingue, vols/hôtels/itinéraires) et daneel.html (interprète fr ⇄ zh :
+    sous-titres seuls, page minimale). Import tardif : config.ROBOT_MODE peut
+    être fixé par main.py (--mode) après l'import de ce module."""
+    import config
+    mode = (getattr(config, "ROBOT_MODE", "iinterim") or "iinterim").lower()
+    if mode == "iinterim":
+        return "iinterim.html", {}
+    if mode == "daneel":
+        return "daneel.html", {}
+    return "cdg.html", {"cdg_terminal": getattr(config, "CDG_TERMINAL", "2F")}
+
+
 @app.get("/")
 async def index(request: Request):
+    page, extra = _page_for_mode()
     return templates.TemplateResponse(
-        request, "index.html",
+        request, page,
         {
+            **extra,
             "initial_state": json.dumps(_current_state),
             "initial_status": json.dumps(_current_status),
             "initial_choices": json.dumps(_current_choices),
@@ -186,6 +204,7 @@ async def events():
             yield f"data: {json.dumps({'status': _current_status})}\n\n"
             yield f"data: {json.dumps({'lang': _current_lang})}\n\n"
             yield f"data: {json.dumps({'choices': _current_choices})}\n\n"
+            yield f"data: {json.dumps({'battery': _current_battery})}\n\n"
             if _current_call:   # appel en cours → la tablette le rejoint au (re)chargement
                 yield f"data: {json.dumps({'call': _current_call})}\n\n"
                 if _current_call_status:   # + son état (attente / communication établie)
@@ -214,6 +233,9 @@ async def respond(request: Request):
         input_queue.put(text)
         if _agent_input_queue is not None:
             _agent_input_queue.put(text)
+        # Bulle « visiteur » dans la Discussion, comme pour la voix
+        # (agent/events.py ne pousse que les transcriptions du micro).
+        push_chat("user", text)
     return {"ok": True}
 
 
@@ -553,6 +575,15 @@ def push_session_reset(chat=None):
     _broadcast({"session_reset": True})
     for entry in chat or []:
         push_chat(entry["role"], entry["text"])
+
+
+def push_battery(info):
+    """Niveau de batterie affiché dans l'en-tête de la tablette : {"soc": %,
+    "charging": bool}, ou None si le robot ne publie plus l'état (indicateur
+    masqué). Appelée par agent/events.py (battery_alert_loop), à chaque changement."""
+    global _current_battery
+    _current_battery = info
+    _broadcast({"battery": info})
 
 
 def push_chat(role, text):
