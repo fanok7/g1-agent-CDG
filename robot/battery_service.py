@@ -12,8 +12,8 @@ Trois rôles :
      veille le voit et se recharge sur la vraie interface. Quand l'agent s'arrête,
      la page de veille revient d'elle-même.
   2. Alerte batterie basse par e-mail (Gmail, comme les alertes de chute) et par
-     SMS (passerelle de visitor_notify_tool) : une fois sous BATTERY_NOTIFY_PCT,
-     une fois sous BATTERY_NOTIFY_CRIT_PCT, réarmée par la mise en charge.
+     SMS (passerelle de visitor_notify_tool) aux paliers SMS_PALIERS ; e-mail une fois sous
+     BATTERY_NOTIFY_PCT, une fois sous BATTERY_NOTIFY_CRIT_PCT. Réarmés par la mise en charge.
      Fonctionne agent allumé ou non (l'alerte VOCALE reste celle de l'agent).
   3. Journal du niveau dans ~/g1_battery_log.csv (une ligne par minute, et à
      chaque début/fin de charge) : autonomie réelle, usure de la batterie.
@@ -25,6 +25,7 @@ BATTERY_ALERT_PHONE (un ou plusieurs numéros séparés par des virgules,
 vide = pas de SMS).
 """
 
+import random
 import csv
 import json
 import os
@@ -274,44 +275,73 @@ def send_sms(text: str) -> None:
         log(f'SMS non envoyé : {e}')
 
 
-# Un message par pourcent, de plus en plus suppliant. Sous 5 %, le vrai risque
-# (un G1 qui s'éteint debout tombe) est dit en clair malgré le ton.
+# Un SMS par palier, texte tiré au hasard (jamais deux fois de suite le même pour un
+# palier). À 5 % et moins, le vrai risque (un G1 qui s'éteint debout tombe) est toujours
+# dit en clair à la suite de la blague.
+SMS_PALIERS = (20, 15, 10, 5, 4, 3, 2, 1)
+CONSIGNE_URGENTE = "Asseyez-moi et branchez-moi : si je m'éteins debout, je tombe."
 PLEAS = {
-    20: "Petit signal : ma batterie vient de passer à 20 %. Ce serait gentil de me brancher bientôt.",
-    19: "Toujours là, mais je commence à fatiguer. Un petit tour au chargeur ?",
-    18: "Je ne voudrais pas insister… mais le chargeur me manque.",
-    17: "Je pense de plus en plus à mon chargeur. C'est normal, docteur ?",
-    16: "Je deviens un peu moins drôle. Branchez-moi, s'il vous plaît.",
-    15: "J'ai des sueurs froides de silicium. Le chargeur, je vous en prie.",
-    14: "Je compte les pourcents comme d'autres comptent les moutons. Aidez-moi.",
-    13: "Treize. Ça porte malheur. Branchez-moi pour conjurer le sort !",
-    12: "Mes moteurs me parlent de vous. Ils disent tous : « chargeur ».",
-    11: "Je supplie poliment : branchez-moi avant que je supplie impoliment.",
-    10: "Ce n'est plus une suggestion. S'il vous plaît, mettez-moi en charge !",
-    9: "Je vois défiler ma vie de robot. Elle est courte. Le chargeur, vite !",
-    8: "J'ai fait un rêve : un câble, une prise, et moi. Réalisez mon rêve.",
-    7: "Je vous en supplie. Je ferai tout ce que vous voudrez. Même les badges.",
-    6: "Je vous implore à genoux. Enfin, tant que je peux encore plier les genoux.",
-    5: "SOS ! Si je m'éteins debout, je tombe. Le chargeur, maintenant, s'il vous plaît !",
-    4: "Je vois une lumière blanche. C'est l'écran de veille. Asseyez-moi et branchez-moi !",
-    3: "Mes dernières volontés : un chargeur. Pas des fleurs, un chargeur. Vite !",
-    2: "Je ne sens plus mes servomoteurs. Asseyez-moi, branchez-moi, je vous en supplie !",
-    1: "C'est peut-être mon dernier message. Dites à la tablette que je l'aimais. BRANCHEZ-MOI !",
-    0: "Je m'éteins. Si vous lisez ceci, il est trop tard… mais branchez-moi quand même.",
+    20: ("Petit signal : ma batterie descend. Ce serait gentil de me brancher bientôt.",
+         "Je suis comme un téléphone en fin de soirée, mais en plus lourd.",
+         "Je passe en mode économie : je ne rirai plus qu'à une blague sur deux.",
+         "Je ne dis rien, je regarde juste la prise avec insistance.",
+         "On m'avait promis une pause café. Je la prends en 220 volts.",
+         "Toujours là, mais je commence à fatiguer. Un petit tour au chargeur ?"),
+    15: ("J'ai des sueurs froides de silicium. Le chargeur, je vous en prie.",
+         "Je pense de plus en plus à mon chargeur. C'est normal, docteur ?",
+         "Je compte les pourcents comme d'autres comptent les moutons.",
+         "Je cherche une mission d'intérim : dormir près d'une prise.",
+         "Mon CV : souriant, ponctuel, bientôt éteint.",
+         "Je deviens un peu moins drôle. Branchez-moi, ça reviendra."),
+    10: ("Ce n'est plus une suggestion. S'il vous plaît, mettez-moi en charge !",
+         "Mes moteurs me parlent de vous. Ils disent tous : « chargeur ».",
+         "Je supplie poliment : branchez-moi avant que je supplie impoliment.",
+         "Je pose mon préavis. Motif : absence de prise.",
+         "J'ai fait un rêve : un câble, une prise, et moi.",
+         "Je ferai tout ce que vous voudrez. Même les badges."),
+    5: ("SOS ! Je vous implore à genoux, enfin, tant que je peux les plier.",
+        "Je vois défiler ma vie de robot. Elle est courte.",
+        "Le stagiaire a le droit de s'asseoir, lui. Et de se brancher, presque.",
+        "Je ne demande pas une augmentation, juste du courant.",
+        "Mayday ! Le seul contrat que je veux signer, c'est avec EDF."),
+    4: ("Je vois une lumière blanche. C'est l'écran de veille.",
+        "Je commence à confondre les candidats et les chaises.",
+        "Je réduis mes dépenses : adieu clignements, adieu sourire.",
+        "Si quelqu'un a un câble, c'est le moment d'être un héros."),
+    3: ("Mes dernières volontés : un chargeur. Pas des fleurs, un chargeur.",
+        "Je lègue ma tablette au premier qui me branche.",
+        "J'ai vu des citrons avec plus d'énergie.",
+        "Prévenez mes proches : le grille-pain et l'imprimante."),
+    2: ("Je ne sens plus mes servomoteurs.",
+        "Je parle lentement pour faire durer le plaisir.",
+        "Ce chiffre, c'est aussi mon taux de chances sans vous.",
+        "Ne pleurez pas, ça ferait un court-circuit."),
+    1: ("C'est peut-être mon dernier message. Dites à la tablette que je l'aimais.",
+        "Je rédige ce SMS avec ce qui me reste de dignité.",
+        "Rideau. Merci, vous avez été un public formidable.",
+        "Si vous lisez ceci en marchant, courez."),
 }
+_dernier_texte = {}
+
+
+def palier_atteint(soc: int):
+    """Plus bas palier SMS atteint (3 % : 3 ; 7 % : 10), ou None au-dessus de 20 %."""
+    return next((p for p in reversed(SMS_PALIERS) if soc <= p), None)
 
 
 def plea(soc: int) -> str:
-    """Texte de l'alerte pour ce niveau (au-delà de 20 % : le message de 20 %)."""
-    return PLEAS[max(0, min(20, soc))]
+    """Blague au hasard pour ce niveau, avec la consigne claire à 5 % et moins."""
+    p = palier_atteint(soc) or 20
+    choix = [t for t in PLEAS[p] if t != _dernier_texte.get(p)]
+    _dernier_texte[p] = random.choice(choix)
+    return _dernier_texte[p] + (' ' + CONSIGNE_URGENTE if p <= 5 else '')
 
 
 class Notifier:
-    """SMS à chaque pourcent perdu sous NOTIFY_PCT (20, 19, 18… %), une seule fois
-    par valeur : seul un nouveau minimum déclenche une alerte, donc une mesure qui
-    oscille entre 19 et 20 % ne renvoie rien. E-mail seulement en passant sous
-    NOTIFY_PCT puis sous NOTIFY_CRIT_PCT (pas 20 e-mails par décharge). Tout est
-    réarmé par la mise en charge, ou en remontant à NOTIFY_PCT + REARM_MARGIN."""
+    """SMS aux paliers SMS_PALIERS (20, 15, 10, 5, 4, 3, 2, 1 %), une seule fois par
+    palier : une mesure qui oscille ne renvoie rien. E-mail seulement en passant sous
+    NOTIFY_PCT puis sous NOTIFY_CRIT_PCT. Tout est réarmé par la mise en charge, ou en
+    remontant à NOTIFY_PCT + REARM_MARGIN."""
 
     def __init__(self):
         self.lowest = None        # plus bas niveau déjà signalé (None = rien signalé)
@@ -321,11 +351,12 @@ class Notifier:
         if charging or soc >= NOTIFY_PCT + REARM_MARGIN:
             self.lowest = None
             self.mailed.clear()
-        if charging or soc > NOTIFY_PCT:
+        palier = palier_atteint(soc)
+        if charging or palier is None:
             return
-        if self.lowest is not None and soc >= self.lowest:
+        if self.lowest is not None and palier >= self.lowest:
             return
-        self.lowest = soc
+        self.lowest = palier
         heure = datetime.now().strftime('%H:%M')
         texte = f"[G1] {soc} % ({heure}). {plea(soc)}"
         log(f'Alerte batterie {soc} %')
