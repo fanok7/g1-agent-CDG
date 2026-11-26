@@ -1703,7 +1703,7 @@ async def face_greeting_loop(ws):
                     _known_instr = (
                         f'[SYSTÈME] {name} est devant toi, déjà reconnu (n\'appelle pas identifier_personne, '
                         f'ne parle pas de caméra). Salue {name} par son prénom, présente-toi en '
-                        f'quelques mots (le robot d\'accueil d\'I-Interim) et '
+                        f'quelques mots (le robot d\'accueil d\'i-intérim) et '
                         f'demande-lui comment ça va aujourd\'hui. C\'est ton SEUL bonjour pour '
                         f'{name} : ne le resalue plus (d\'autres personnes peuvent te parler ensuite : les rappels te disent qui est devant toi). '
                         f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
@@ -1775,7 +1775,7 @@ async def face_greeting_loop(ws):
                     _unknown_instr = (
                         '[SYSTÈME] Une nouvelle personne inconnue est devant toi (n\'appelle aucun tool, '
                         'ne parle pas de caméra). Dis-lui bonjour chaleureusement en te présentant '
-                        '(le robot d\'accueil d\'I-Interim), puis pose la question d\'accueil prévue (rendez-vous, inscription ou mission). '
+                        '(le robot d\'accueil d\'i-intérim), puis pose la question d\'accueil prévue (rendez-vous, inscription ou mission). '
                         'Cette personne n\'est pas reconnue : une fois son nom complet connu, propose '
                         '« Voulez-vous que je vous reconnaisse à votre prochaine visite ? » '
                         'et, seulement sur un oui, appelle enregistrer_visage.'
