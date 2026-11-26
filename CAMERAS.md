@@ -7,9 +7,11 @@ Source de vérité pour les caméras (2026-11-25). Les quatre sont branchées su
 | Nom | Emplacement | Modèle | Prise USB | Nom fixe à utiliser | Numéro vu le 2026-11-25 |
 |---|---|---|---|---|---|
 | **ugreen** | tête, vise la table et les pinces | UGREEN Camera 2K | `usb-0:4.2` | `~/cameras/ugreen` | `/dev/video0` |
-| **nez** | nez du visage, regarde devant | HBVCAM | `usb-0:2.1.4` | `~/cameras/nez` | `/dev/video6` |
+| **nez** | nez du visage, regarde devant | HBVCAM | `usb-0:2.1.2` | `~/cameras/nez` | `/dev/video6` |
 | **main_gauche** | main gauche | HBVCAM | `usb-0:2.1.3` | `~/cameras/main_gauche` | `/dev/video4` |
 | **main_droite** | main droite | HBVCAM | `usb-0:2.2` | `~/cameras/main_droite` | `/dev/video2` |
+
+Le 2026-11-26, le hub a été rebranché ailleurs : le nez est passé de la prise `2.1.4` à `2.1.2` (lien refait avec `~/cameras/creer_liens.sh`). Les numéros `/dev/videoN` ont aussi changé, c'est normal : utiliser les noms fixes. Après tout rebranchement, vérifier les prises et relancer ce script.
 
 La **RealSense D435I n'est pas branchée** (ni sur la Thor, ni sur l'Orin). Tout ce qui en
 dépend est sans source : `scanner_billet`, `g1-realsense-push`, `/tmp/latest_realsense.jpg`.
