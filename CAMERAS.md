@@ -50,3 +50,15 @@ ls -l ~/cameras/                      # sur la Thor : chaque lien doit pointer v
 ```
 
 Recréer les liens : `bash ~/cameras/creer_liens.sh`
+
+## Diffusion ROS 2 (depuis le 2026-11-27)
+
+La caméra du **nez** n'est plus ouverte directement : le conteneur `g1_cameras` (service
+utilisateur `g1-cameras` sur la Thor) la diffuse sur le topic ROS 2
+`/cameras/nez/image/compressed` (`sensor_msgs/CompressedImage`, JPEG, ROS 2 Jazzy).
+Pour la regarder, s'abonner à ce topic au lieu d'ouvrir `~/cameras/nez`.
+Les topics restent sur la Thor pour l'instant (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`).
+
+La Ugreen et les caméras des mains s'ouvrent toujours directement. Elles pourront être
+diffusées de la même façon, une fois leurs programmes passés en abonnés.
+Détails : `~/g1_ros_cameras/` (README dans le projet du visage, dossier `ros2/`).
