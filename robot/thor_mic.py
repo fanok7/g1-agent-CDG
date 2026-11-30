@@ -33,6 +33,25 @@ CMD = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', '-o', 'ServerAliv
                '--buffer-time=40000 --period-time=10000']
 
 _derniere_panne = 0.0
+RETARD_MAX = int(SR * 2 * 0.3)   # octets : au-delà de 0,3 s de son en attente, on jette
+
+
+def _octets_en_attente(f) -> int:
+    try:
+        import fcntl, termios, array
+        a = array.array('i', [0])
+        fcntl.ioctl(f.fileno(), termios.FIONREAD, a, True)
+        return a[0]
+    except Exception:
+        return 0
+
+
+def _jeter(f, n: int) -> None:
+    while n > 0:
+        morceau = f.read(min(n, 65536))
+        if not morceau:
+            return
+        n -= len(morceau)
 
 
 def actif() -> bool:
@@ -65,6 +84,7 @@ class ThorMicStream:
         n = BLOC * 2
         recu = False
         fin_parole = 0.0
+        etait_sourdine = False
         while True:
             buf = b''
             while len(buf) < n:
@@ -78,9 +98,20 @@ class ThorMicStream:
             if proc is self._proc:
                 self._dernier = time.time()
             x = (np.frombuffer(buf, dtype=np.int16).astype(np.float32) / 32768).reshape(-1, 1)
-            if os.path.exists(ipc.RESPONDING_FLAG):
+            parle = os.path.exists(ipc.RESPONDING_FLAG)
+            if parle:
                 fin_parole = time.time()
-            if time.time() - fin_parole < TRAINE_ECHO_S:
+            sourdine = time.time() - fin_parole < TRAINE_ECHO_S
+            # Retard accumulé dans le tuyau ssh : la sourdine s'applique à l'ARRIVÉE du son,
+            # pas à sa capture. Un son capté pendant que le robot parlait pouvait donc
+            # arriver après la sourdine et repartir comme si le visiteur l'avait dit
+            # (2026-11-30 : « Parfait, je transmettrai ça à Samy… » transcrit côté visiteur).
+            # → retard > 0,3 s jeté en permanence, et TOUT le retard jeté en fin de sourdine.
+            en_attente = _octets_en_attente(proc.stdout)
+            if en_attente > (0 if (etait_sourdine and not sourdine) else RETARD_MAX):
+                _jeter(proc.stdout, en_attente - en_attente % 2)
+            etait_sourdine = sourdine
+            if sourdine:
                 x = np.zeros_like(x)
             try:
                 self._cb(x, BLOC, None, None)
