@@ -117,12 +117,27 @@ def reset_audio() -> None:
             print(f'[AUDIO] Réinitialisation audio impossible : {e}')
 
 
+# Niveau moyen de la voix du robot (RMS des passages parlés) : la musique s'y aligne
+# (robot/spotify_player.py) — demande du 2026-11-30 « la musique doit être au niveau
+# de la voix ». Valeur de départ typique de la voix OpenAI, affinée dès qu'il parle.
+_voix_rms = 3000.0
+
+
+def voice_level() -> float:
+    return _voix_rms
+
+
 def usb_write(source: str, mono, src_rate: int, gain: float = 1.0, max_s=None) -> None:
     """Ajoute du son mono (int16 ou float, à src_rate Hz) à la file `source`."""
+    global _voix_rms
     mixer = _get_usb_mixer()
     x = np.asarray(mono, dtype=np.float32)
     if mixer is None or len(x) == 0:
         return
+    if source == 'voix':
+        r = float(np.sqrt(np.mean(x * x)))
+        if r > 300:                          # passage parlé (pas un silence entre deux mots)
+            _voix_rms = 0.9 * _voix_rms + 0.1 * r
     n_out = max(1, int(round(len(x) * mixer.sr / src_rate)))
     y = np.interp(np.linspace(0.0, 1.0, n_out, endpoint=False),
                   np.linspace(0.0, 1.0, len(x), endpoint=False), x) * gain

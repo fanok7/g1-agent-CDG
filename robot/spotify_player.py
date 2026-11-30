@@ -24,7 +24,7 @@ import time
 import numpy as np
 
 import ipc
-from robot.audio import usb_available, usb_write, usb_clear
+from robot.audio import usb_available, usb_write, usb_clear, voice_level
 
 _VERBOSE_LOGS = os.environ.get('G1_VERBOSE_LOGS', '0') == '1'
 
@@ -59,6 +59,7 @@ _gain        = 0.5 * _MAX_GAIN   # volume par défaut 50% avant tout appel à sp
                                   # sinon le premier "baisse le son" remonte ce gain local et
                                   # annule en partie la baisse côté API (bug : le volume ne
                                   # baisse presque pas)
+_music_rms   = 6000.0        # niveau moyen mesuré de la musique (avant gain)
 _proc        = None          # subprocess librespot courant
 _mgr_thread  = None
 _started     = False
@@ -224,6 +225,14 @@ def _pump_pcm(proc: subprocess.Popen, client) -> None:
                 if np.max(np.abs(mono)) >= _SILENCE and use_usb:
                     with _lock:
                         g = _gain
+                    # Niveau aligné sur la voix du robot : au volume par défaut (50 %),
+                    # la musique a le même niveau moyen que la voix ; « monte / baisse »
+                    # restent relatifs. Mesure lente (≈ 5 s) pour ne pas pomper.
+                    global _music_rms
+                    r = float(np.sqrt(np.mean(mono.astype(np.float32) ** 2)))
+                    _music_rms = 0.97 * _music_rms + 0.03 * max(r, 1.0)
+                    g = (voice_level() / _music_rms) * (g / (0.5 * _MAX_GAIN))
+                    g = max(0.02, min(g, 6.0))
                     # Anker : rééchantillonné par le mélangeur ; file bornée à
                     # 0,5 s pour ne pas accumuler de retard.
                     usb_write('musique', mono, _SRC_RATE, gain=g, max_s=0.5)
