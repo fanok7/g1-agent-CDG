@@ -909,9 +909,9 @@ async def receive_events_loop(ws):
                 # donc à False (agent/session.py) et la réponse part d'ici.
                 await _inject_user_message(ws, (
                     f"[Transcription fiable de ce que le visiteur vient de dire : « {transcript} » — "
-                    f"réponds à CE texte. Un mot peut y être déformé à l'oreille (un mot qui SONNE comme "
-                    f"un autre) : comprends le sens le plus probable dans le contexte, sans jamais "
-                    f"inventer un lieu, un nom ou une demande que le visiteur n'a pas dits ; demande confirmation (« Vous voulez dire … ? ») "
+                    f"réponds à CE texte. Un mot peut y être déformé à l'oreille (ex. « tourelle » pour "
+                    f"« tour Eiffel », « masque » pour « m'inscrire ») : comprends le sens le plus "
+                    f"probable dans le contexte ; demande confirmation (« Vous voulez dire … ? ») "
                     f"SEULEMENT si la phrase est vraiment douteuse — une phrase claire se traite "
                     f"directement, sans la faire répéter.]" + _turn_reminders()))
 
