@@ -177,8 +177,9 @@ DORMANT_GROUPS_IINTERIM = {
                      "écouter", "mets du", "mets de la", "mets des", "mets-moi",
                      "joue du", "joue de la", "joue des", "volume", "pause",
                      "mets un", "mets une", "mets nous", "mets-nous", "joue-nous", "jazz", "rock",
-                     "rap", "pop", "classique", "reggae", "électro", "son"],
-        "tools": ["spotify_jouer", "spotify_en_cours", "spotify_controle", "spotify_volume"],
+                     "rap", "pop", "classique", "reggae", "électro", "son", "jingle", "ambiance"],
+        "tools": ["musique_agence_jouer", "spotify_jouer", "spotify_en_cours",
+                  "spotify_controle", "spotify_volume"],
     },
     "photo": {
         "keywords": ["photo", "capture d'écran", "screenshot", "envoie-moi une image"],
@@ -213,6 +214,7 @@ DISABLED_TOOLS = {
         "enregistrer_visage", "verifier_visage",           # visages des candidats de l'agence
         "oublier_mon_visage",
         "serrer_main", "jouer_pfc", "demarrer_pfc",        # mains Inspire démontées
+        "musique_agence_jouer",                            # musique de l'agence I-Interim
     ],
 }
 
@@ -331,7 +333,8 @@ if _ALERTES:
     _VISION += "Tu es aussi capable d'identifier " + " et ".join(_ALERTES) + ".\n"
 
 _SPOTIFY = """
-Musique (Spotify) : spotify_jouer (artiste/genre/ambiance), spotify_en_cours, spotify_controle (pause/reprendre/suivant/précédent), spotify_volume.
+Musique : demande VAGUE, sans artiste, titre ni genre précis (« lance une musique », « mets de la musique », « un peu d'ambiance », « ta musique ») → TOUJOURS musique_agence_jouer (la musique de l'agence i-intérim). Spotify seulement pour un artiste, un titre ou un genre précis, ou si on demande « autre chose » après la musique de l'agence.
+Spotify : spotify_jouer (artiste/titre/genre), spotify_en_cours, spotify_controle (pause/reprendre/suivant/précédent), spotify_volume. Ces trois derniers pilotent aussi la musique de l'agence quand elle joue.
 - "baisse/monte/remets le son" = TOUJOURS spotify_volume ; spotify_controle('reprendre') sert UNIQUEMENT après une PAUSE.
 - En lançant/changeant/contrôlant la musique, dis 3 mots max ("c'est parti") ou rien, et AUCUN geste : chaque phrase coupe la musique.
 """

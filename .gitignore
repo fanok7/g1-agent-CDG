@@ -44,3 +44,6 @@ vue_camera.jpg
 
 # Notes de salut personnalisé sur des personnes réelles : reste sur le robot
 salutations.json
+
+# Musique de l'agence (MP3, lue par robot/jingle_player.py) : hors git
+musique/jingles/

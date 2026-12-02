@@ -17,6 +17,7 @@ import time
 import requests
 
 from tools.registry import register
+from robot import jingle_player
 
 try:
     from config import SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_DEVICE_NAME
@@ -84,6 +85,7 @@ def _no_device_msg() -> str:
 # ── Handlers ──────────────────────────────────────────────────────────────────
 
 def _jouer_handler(query: str) -> str:
+    jingle_player.stop()   # une seule musique à la fois
     try:
         dev = _device_id()
         if not dev:
@@ -157,6 +159,8 @@ def _jouer_handler(query: str) -> str:
 
 
 def _en_cours_handler() -> str:
+    if jingle_player.is_active():
+        return jingle_player.en_cours()
     try:
         r = _api('GET', '/me/player/currently-playing', params={'market': _MARKET})
         if r.status_code == 204 or not r.content:
@@ -175,6 +179,8 @@ def _en_cours_handler() -> str:
 
 
 def _controle_handler(action: str) -> str:
+    if jingle_player.is_active():
+        return jingle_player.control(action)
     try:
         dev = _device_id()
         if not dev:
@@ -209,9 +215,11 @@ def _volume_handler(volume: int) -> str:
         # sonner comme une coupure quasi totale.
         try:
             from robot import spotify_player
-            spotify_player.set_volume(volume)
+            spotify_player.set_volume(volume)   # vaut aussi pour la musique de l'agence
         except Exception:
             pass
+        if jingle_player.is_active():
+            return f'Volume réglé à {volume}%.'
         dev = _device_id()
         params = {'volume_percent': 100}
         if dev:

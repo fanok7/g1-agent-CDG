@@ -120,6 +120,7 @@ else:
     import tools.vision_tool       # noqa: F401
     import tools.rps_tool          # noqa: F401
     import tools.spotify_tool      # noqa: F401 — spotify_jouer/en_cours/controle/volume
+    import tools.jingle_tool       # noqa: F401 — musique_agence_jouer (dossier musique/jingles)
     import tools.screenshot_tool   # noqa: F401
     import tools.calendar_tool     # noqa: F401
     import tools.qr_tool           # noqa: F401
