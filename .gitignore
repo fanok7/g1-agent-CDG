@@ -41,3 +41,6 @@ donnees_reparation/*.pdf
 
 # Extraction ponctuelle du flux caméra (vue_camera.jpg)
 vue_camera.jpg
+
+# Notes de salut personnalisé sur des personnes réelles : reste sur le robot
+salutations.json

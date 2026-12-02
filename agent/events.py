@@ -1512,6 +1512,30 @@ _greeted_known: dict = {}
 _greeted_unknowns: list = []
 
 
+# ── Salut personnalisé des personnes reconnues ───────────────────────────────
+# salutations.json (racine du projet, hors git) : { "Prénom": "note" }. Relu à
+# chaque reconnaissance : une note modifiée sert dès le bonjour suivant, sans
+# relancer main.py. Prénom absent ou note vide → bonjour habituel.
+_SALUTATIONS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                 'salutations.json')
+
+
+def _note_salutation(name: str) -> str:
+    try:
+        with open(_SALUTATIONS_FILE, encoding='utf-8') as f:
+            notes = json.load(f)
+    except FileNotFoundError:
+        return ''
+    except (OSError, ValueError) as ex:
+        print(f'[FACE] salutations.json illisible, bonjour habituel : {ex}')
+        return ''
+    cle = name.strip().lower()
+    for k, v in notes.items():
+        if not k.startswith('_') and k.strip().lower() == cle and isinstance(v, str):
+            return v.strip()
+    return ''
+
+
 # ── Changement de visiteur (« faux reset », agent/visitors.py) ───────────────
 # Outils qui ne font pas avancer le dossier du visiteur : pas notés dans sa fiche.
 _VISITOR_LOG_SKIP = {'proposer_choix', 'definir_langue_ecran', 'date_heure_actuelle'}
@@ -1718,6 +1742,13 @@ async def face_greeting_loop(ws):
                         f'ne le resalue plus (d\'autres personnes peuvent te parler ensuite : les rappels te disent qui est devant toi). '
                         f'Tu le RECONNAIS : si on te demande si tu le reconnais, réponds oui, c\'est {name}. '
                         f'Ne lui demande JAMAIS son nom : utilise {name} partout où le nom est demandé (recherche de rendez-vous, prévenir Samy…).'
+                    )
+                _note = _note_salutation(name)
+                if _note:
+                    print(f'[FACE] Salut personnalisé pour {name}')
+                    _known_instr += (
+                        f' Pour personnaliser ce bonjour, voici ce que tu sais de {name} : {_note}. '
+                        f'Inspire-t\'en avec naturel, sans réciter la note ni dire qu\'on te l\'a donnée.'
                     )
                 await _inject_user_message(ws, _known_instr)
                 await asyncio.sleep(5)
