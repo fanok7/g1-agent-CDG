@@ -27,12 +27,7 @@ chez OpenAI, sur internet.
 
 Une chaîne alternative qui tourne **entièrement sur le matériel du robot** :
 
-```
-Micro → détection de la voix (VAD) → transcription (faster-whisper)
-      → modèle de langage LOCAL (Ollama, sur la Jetson Thor du robot)
-      → vérification du format de sortie
-      → synthèse vocale (Piper) → haut-parleur
-```
+<p align="center"><img src="schema_pipeline_pourquoi.png" alt="Pipeline conversationnel local" width="900"/></p>
 
 Rien ne sort du réseau du robot. Le "cerveau" (le modèle de langage) tourne
 sur la Jetson Thor déjà présente à bord — la même machine qui fait déjà

@@ -8,23 +8,7 @@ bagage perdu, ou simplement « je veux parler à quelqu'un ».
 
 ## 1. Vue d'ensemble
 
-```text
- Visiteur                Robot G1                    Cloud                 Responsable
-    │                       │                          │                        │
-    │ 🆘 ou "je veux un     │                          │                        │
-    │    responsable"       │                          │                        │
-    ├──────────────────────▶│                          │                        │
-    │                       │ écran d'AVERTISSEMENT    │                        │
-    │◀──────────────────────┤ (rien n'est lancé)       │                        │
-    │  « Oui, appeler »     │                          │                        │
-    ├──────────────────────▶│ POST /call/start         │                        │
-    │                       ├── crée un salon ────────▶│ Daily.co               │
-    │                       ├── alerte ───────────────▶│ n8n → ntfy ───────────▶│ 🔔 lien
-    │                       ├── /tmp/ai_paused (IA muette)                      │
-    │                       ├── le robot rejoint le salon (micro + HP)          │
-    │◀══════════ conversation audio ═══════════════════════════════════════════▶│
-    │  « Raccrocher »       │ POST /call/end → salon supprimé → IA réveillée     │
-```
+<p align="center"><img src="schemas/schema_assistance.png" alt="Déroulé d'un appel d'assistance" width="760"/></p>
 
 **Quatre garanties de conception :**
 

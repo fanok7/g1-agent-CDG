@@ -20,13 +20,7 @@ Plan détaillé (architecture, décisions validées) :
 
 ## Architecture
 
-```
-Orin NX (main.py --engine local)              Jetson Thor (192.168.123.166)
-mic → Silero VAD → faster-whisper (ASR)   →   Ollama (conteneur NVIDIA), port 11434
-   → ollama_client.run_turn() (tools+format)      modèles : iinterim-mistral, iinterim-qwen
-   → validator.py (schema + garde-fou)            (SYSTEM prompt baké depuis config.py)
-   → tts.py (Piper) → robot.audio.play_audio
-```
+<p align="center"><img src="schema_pipeline_ollama.png" alt="Pipeline local avec Ollama" width="900"/></p>
 
 ASR et TTS restent sur l'Orin NX (CPU, Piper/faster-whisper légers) — seul
 l'appel Ollama traverse le réseau robot vers la Thor, qui héberge déjà

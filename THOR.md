@@ -24,38 +24,7 @@ tourner l'agent (logs, logique, décisions).
 
 ## Schéma
 
-```
-┌─ Jetson THOR (192.168.123.166) ──────────────┐        ┌─ Jetson Orin NX (192.168.123.164) ─────────────┐
-│  Caméras branchées ICI physiquement :         │        │  main.py (agent, asyncio)                       │
-│   • UGREEN 2K (reconnaissance faciale + YOLO) │        │   ├─ hardware.init() (bras, audio, DDS eth0)    │
-│   • (HBVCAM : plus branchée)                  │        │   ├─ thor_remote.ensure_thor_vision_running()   │
-│   • (RealSense : restée sur l'Orin, inutilisée)│        │   │     └─ SSH (clé) → redémarre le service     │
-│                                                │        │   │        systemd sur la Thor, à chaque lancement│
-│  g1-face-id.service (systemd --user)          │        │   └─ _supervise(vision_server.py)                │
-│   vision/face_id/face_id.py                   │        │        vision/vision_server.py (Flask :8080)   │
-│   • InsightFace (buffalo_m) → CUDAExecutionProvider     │        │         reçoit tout, ne calcule RIEN            │
-│   • YOLO (yolo26n.onnx)     → CUDAExecutionProvider     │        │                                                  │
-│   • capture UGREEN, partagée entre les deux   │        │                                                  │
-│     (voir CAMERA_IDS — nommée "ugreen" dans   │        │                                                  │
-│     les routes/IPC pour des raisons historiques,│        │                                                  │
-│     l'UGREEN est bien la caméra ouverte)       │        │                                                  │
-│                                                │  POST  │  ┌────────────────────────────────────────┐      │
-│   ──────────────────────────────────────────► │ ─────► │  │ /push_face_state    → face_id_state.json│      │
-│   ──────────────────────────────────────────► │ ─────► │  │ /push_ugreen_frame  → latest_ugreen.jpg │      │
-│   ──────────────────────────────────────────► │ ─────► │  │ /push_yolo_ugreen   → fusion YOLO       │      │
-│                                                │        │  └────────────────────────────────────────┘      │
-│  g1-realsense-push.service : DÉSACTIVÉ        │        │  /push_realsense : plus personne ne l'alimente  │
-│   (la D435I est restée sur l'Orin, inutilisée │        │   → latest_realsense.jpg jamais écrit, donc     │
-│    — pyrealsense2 ne voit rien sur la Thor)   │        │     scanner_billet sans source                  │
-└────────────────────────────────────────────────┘        │  ── Consommateurs de ces fichiers ──             │
-                                                            │   • tools/face_id_tool.py  (identifier_personne)│
-                                                            │   • tools/vision_tool.py   (ce_que_je_vois)     │
-                                                            │   • tools/qr_tool.py       (scanner_billet)     │
-                                                            │   • agent/events.py        (face_greeting_loop) │
-                                                            │        → salue le visiteur reconnu, à l'oral,   │
-                                                            │          en injectant dans la conversation LLM │
-                                                            └──────────────────────────────────────────────┘
-```
+<p align="center"><img src="schemas/schema_thor.png" alt="Vision sur la Thor, réception sur l'Orin NX" width="760"/></p>
 
 ## Composants
 
