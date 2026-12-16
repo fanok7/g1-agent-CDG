@@ -4,7 +4,7 @@ Tout ce qui concerne l'**écran tactile** porté par le robot : le matériel, la
 (Bluetooth, USB en secours), le serveur qui l'alimente, l'interface, les pannes courantes
 et comment la faire évoluer.
 
-> **Mis à jour le 2026-11-20.** Depuis le 2026-11-19, la liaison **principale est le
+> **Mis à jour le 2026-12-16.** Depuis le 2026-11-19, la liaison **principale est le
 > Bluetooth** (§ « Liaison sans fil », en fin de fichier) : URL `http://192.168.50.1:8000`.
 > Les § 1 et 2 décrivent l'**USB (`adb reverse`), conservé en secours**. Quand l'agent est
 > arrêté, la tablette affiche la **page de veille** du service batterie (§ « Page de
@@ -143,7 +143,6 @@ de la tablette ne perd ni la conversation ni un appel en cours.
 | `/call/start` | POST | **Seul** déclencheur réel d'un appel d'assistance (toujours après confirmation) |
 | `/call/end` | POST | Raccroche : retire `/tmp/ai_paused`, ferme le salon |
 | `/assist/cancel` | POST | Le visiteur a refusé l'appel → oublie la demande en attente |
-| `/api/rdv-slots` | GET | ⚠️ Orpheline depuis le 2026-09-21 : servait les flèches du calendrier RDV tactile (`afficher_calendrier_rdv`, désactivé — § 5) ; route toujours en place côté serveur mais plus jamais appelée par le client |
 | `/reset` | POST | Nouvelle session : vide l'historique côté serveur |
 | `/clientlog` | POST | **Journal du navigateur** → `/tmp/tablet_client.log` + console |
 | `/api/export-logs` | GET | Télécharge `analytics_events.jsonl` |
@@ -156,7 +155,7 @@ de la tablette ne perd ni la conversation ni un appel en cours.
 
 ## 4. L'interface — `tablet_server/templates/iinterim.html` et `cdg.html`
 
-**Une page par projet (depuis le 2026-11-20).** `server.py` (`_page_for_mode`) sert `iinterim.html` en mode iinterim (agence : logo i-intérim, prune, français seul, boutons Rendez-vous / Déjà inscrit / Recherche de mission / Mon badge, « conseiller ») et `cdg.html` en mode cdg (aéroport : « Charly », bleu nuit et jaune, sélecteur de langues, boutons Mon vol / Hôtels / Itinéraire / Information, « agent de l'aéroport », terminal lu dans `config.CDG_TERMINAL`). Le mode daneel (interprète) a sa propre page minimale, `daneel.html` : sous-titres (phrase dite + traduction) et état du robot, rien d'autre. Les deux pages iinterim et cdg partagent le même code JS : **une correction de fonctionnement (appel, SSE, reset…) est à reporter dans les deux**. Les textes, couleurs et boutons, eux, évoluent séparément. Les mentions de `index.html` ci-dessous valent pour les deux fichiers.
+**Une page par projet (depuis le 2026-11-20).** `server.py` (`_page_for_mode`) sert `iinterim.html` en mode iinterim (agence : charte i-interim.com anthracite et corail, français seul, boutons Rendez-vous / Déjà inscrit / Recherche de mission / Mon badge, « conseiller ») et `cdg.html` en mode cdg (aéroport : « Charly », bleu nuit et jaune, sélecteur de langues, boutons Mon vol / Hôtels / Itinéraire / Information, « agent de l'aéroport », terminal lu dans `config.CDG_TERMINAL`). Le mode daneel (interprète) a sa propre page minimale, `daneel.html` : sous-titres (phrase dite + traduction) et état du robot, rien d'autre. Les deux pages iinterim et cdg partagent le même code JS : **une correction de fonctionnement (appel, SSE, reset…) est à reporter dans les deux**. Les textes, couleurs et boutons, eux, évoluent séparément. Les mentions de `index.html` ci-dessous valent pour les deux fichiers.
 
 Un seul fichier (~1240 lignes) : HTML + CSS + JS, sans build ni dépendance externe.
 Repères par commentaire de section (`// ── … ──`).
@@ -216,7 +215,7 @@ Autre garde-fou : l'overlay « Réflexion » se retire de force après 15 s (`_l
 
 Barre d'étoiles en bas → `POST /api/rating` → `analytics.log_rating` (note + zone
 déduite de la question, sans identité). Restitution dans le dashboard Streamlit — voir
-[DASHBOARD.md](DASHBOARD.md) et [STATISTIQUES.md](STATISTIQUES.md).
+[TELEMETRIE.md](TELEMETRIE.md).
 
 ---
 
@@ -234,14 +233,12 @@ n'importe quel autre tool.
 | `definir_langue_ecran(langue)` | Bascule l'interface | *(canal `lang`)* |
 | `demander_saisie(titre, champs)` | Clavier tactile structuré (1-4 champs) | `{type:"input", titre, champs}` |
 
-⚠️ `afficher_qr_rdv_ecran` et `afficher_calendrier_rdv` ont existé (QR self-service / calendrier
-tactile pour prendre un nouveau RDV) mais sont **désactivés depuis le 2026-09-21** — la prise
-de nouveau RDV n'a plus lieu d'être sur place (§ Calendrier & RDV dans [CLAUDE.md](CLAUDE.md)).
-Leurs handlers et le type de vue `"calendar"` (JS) existent toujours mais ne sont plus
-atteignables : `register()` est commenté dans `tools/tablet_tools.py`.
+`afficher_plan_ecran` est désactivé tant que `GOOGLE_MAPS_ENABLED` est faux (facturation
+Google Cloud coupée). La prise de nouveau RDV sur la tablette (QR self-service, calendrier
+tactile) a été supprimée le 2026-12-16.
 
-Les fichiers générés vivent dans `tablet_server/static/` : `qrcodes/`, `plans/`, `notes/`.
-Ils **s'accumulent sans nettoyage** — voir § Améliorations.
+Les fichiers générés vivent dans `tablet_server/static/qrcodes/` et `plans/` ; `main.py`
+les vide à chaque démarrage (un QR d'une session passée ne marche donc plus).
 
 Le QR d'un texte long ne contient pas le texte mais un **lien LAN** vers une note HTML
 servie par le robot (`_save_text_retrieval_qr`) : un QR direct serait illisible. Ce lien
@@ -258,22 +255,10 @@ nom propre (accent, bruit), typiquement avant `chercher_rdv_personne`.
 
 ## 6. Démarrage
 
-Rien ne s'affiche tant que **`main.py` ne tourne pas** — c'est lui qui porte le serveur du
-port 8000. Deux modes possibles ; **aujourd'hui le robot est en mode manuel.**
-
-| Mode | Port 8000 tenu par | État actuel |
-|------|--------------------|-------------|
-| **Manuel** | `main.py` uniquement | ✅ **en service** |
-| Auto-start | `main.py` sous systemd | `g1-main.service` **pas installé** (fichier présent dans `scripts/`) |
-
-Les commandes des deux modes sont dans le [README](README.md#lancement).
-
-⚠️ **Les modes s'excluent** : ils veulent tous les deux le port 8000. Si `g1-main` est
-actif et qu'on lance `main.py` à la main, le second crashe sur `Address already in use`.
-
-> Un troisième mode a existé (`launcher_server.py` + `g1-launcher.service` : une page
-> « Démarrer » qui occupait le port 8000 tant que `main.py` ne tournait pas). Supprimé —
-> il dupliquait le lancement et se disputait le port avec `main.py`.
+L'interface n'existe que quand **`main.py` tourne** : c'est lui qui porte le serveur du port
+8000. Il se lance à la main (pas de démarrage automatique, choix du 2026-11-20 ; commande dans
+le [README](../README.md#lancer)). Agent arrêté, le service `g1-battery` tient le port et
+affiche la page « Robot en veille ».
 
 ---
 
@@ -293,12 +278,12 @@ actif et qu'on lance `main.py` à la main, le second crashe sur `Address already
 | Boutons sans effet | `agent.text_input` non branché | Logs `[TABLETTE]` ; vérifier que `text_input_loop` tourne dans `main.py` |
 | L'écran ne change pas de langue | Le tool a renvoyé `fr` alors que l'écran est ailleurs → **ignoré volontairement** | Comportement voulu (anti-dérive). Le canal voix `lang_user` force, lui |
 | Le plan s'affiche sans carte | Pas d'Internet **côté tablette** | Connecter la tablette au Wi-Fi ; sinon repli image statique |
-| Écran de veille qui revient trop vite | `IDLE_MS` = 90 s | Augmenter la constante dans `index.html` |
+| Écran de veille qui revient trop vite | `IDLE_MS` = 90 s | Augmenter la constante dans `iinterim.html` / `cdg.html` |
 | Aucune erreur JS visible | Kiosque sans console | `tail -f /tmp/tablet_client.log` (route `/clientlog`) |
 | L'IA ne parle plus après un appel | Verrou `/tmp/ai_paused` resté | `rm /tmp/ai_paused` (nettoyé aussi au démarrage de `main.py`) |
 | Appel jamais lancé après « Oui » | Webhook n8n / clé Daily | `cat /tmp/assist_debug.log` ; `DAILY_API_KEY` dans `~/.env` |
 | Fully ne démarre pas au boot | Optimisation batterie / Launch on Boot | Revoir les 5 réglages du § 2 |
-| Adresse déjà utilisée au lancement | `g1-main` ou un ancien `main.py` tient le port | `sudo systemctl stop g1-main` ; `pkill -f g1_agent_interim/main.py` |
+| Adresse déjà utilisée au lancement | un ancien `main.py` tient le port | `pkill -f g1_agent_interim/main.py` |
 
 **Réflexe de diagnostic** — dans l'ordre, ça isole la panne en 30 secondes :
 
@@ -339,14 +324,8 @@ Le serveur n'a **rien** à savoir du nouveau type : il relaie le payload tel que
 pour un usage bureau où les silences sont plus longs.
 
 ### Changer le port
-Trois endroits **à changer ensemble** : `TABLET_PORT` (`main.py`), `PORT`
-(`scripts/adb_reverse_tablet.sh`), `_TABLET_PORT` (`tools/tablet_tools.py`) — plus la
-Start URL de Fully.
-
-### Nettoyer les fichiers générés
-`tablet_server/static/{qrcodes,plans,notes}/` grossissent à chaque QR, plan et note, sans
-purge. Sur un robot qui tourne des mois, ça finit par peser. Piste : purger au démarrage
-comme `main.py` le fait déjà pour `vision/Screenshot/`, ou garder les N derniers.
+À changer ensemble : `TABLET_PORT` (`main.py`), `PORT` (`scripts/adb_reverse_tablet.sh`),
+le port de la page de veille (`robot/battery_service.py`) et la Start URL de Fully.
 
 ### Passer la tablette en Wi-Fi
 Le Wi-Fi du site isole souvent les clients : la tablette ne joint pas le robot. La
@@ -372,13 +351,12 @@ En attendant : Bluetooth (référence) et USB (secours).
 | Chemin | Rôle |
 |--------|------|
 | `tablet_server/server.py` | Serveur FastAPI + SSE, toutes les routes et `push_*` |
-| `tablet_server/templates/iinterim.html`, `cdg.html` | Toute l'interface (HTML+CSS+JS), une page par projet |
-| `tablet_server/static/{qrcodes,plans,notes}/` | Fichiers générés par les tools — **vidés au démarrage de `main.py`** |
+| `tablet_server/templates/iinterim.html`, `cdg.html`, `daneel.html` | Toute l'interface (HTML+CSS+JS), une page par mode |
+| `tablet_server/static/{qrcodes,plans}/` | Fichiers générés par les tools — **vidés au démarrage de `main.py`** |
 | `tablet_server/analytics_events.jsonl` | Journal télémétrie anonyme |
-| `tools/tablet_tools.py` | Les 6 tools d'écran actifs (+ 2 désactivés : afficher_qr_rdv_ecran, afficher_calendrier_rdv) |
+| `tools/tablet_tools.py` | Les 6 tools d'écran |
 | `tools/assistance_tool.py` | Appel d'assistance (voir [ASSISTANCE.md](ASSISTANCE.md)) |
 | `scripts/adb_reverse_tablet.sh` + `.service` | Persistance du tunnel USB |
-| `scripts/g1-main.service` + `installer_autostart.sh` | Mode auto-start |
 | `/tmp/tablet_client.log` | Journal du navigateur de la tablette |
 | `/tmp/assist_debug.log` | Trace des demandes d'assistance |
 | `/tmp/ai_paused` | Verrou : IA muette pendant un appel |
@@ -461,7 +439,7 @@ lancé 2 min après le boot) sert sur le port 8000 une page « **Robot en veille
 niveau de batterie. Elle interroge `/api/battery` toutes les 5 s : dès que l'agent a
 démarré (il reprend le port en moins d'une seconde), la réponse change et la page se
 recharge sur la vraie interface. À l'arrêt de l'agent, la page de l'agent se recharge
-après ~6 s d'échec et retombe sur la veille. Détails : INFRASTRUCTURE.md.
+après ~6 s d'échec et retombe sur la veille. Détails : [INFRASTRUCTURE.md](INFRASTRUCTURE.md).
 
 ## Appli G1 Link (reconnexion Bluetooth)
 

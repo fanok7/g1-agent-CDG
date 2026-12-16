@@ -1,49 +1,41 @@
+# Secrets
 .env
+
+# Python
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
-.DS_Store
-CLAUDE.md
-vision/face_id/photos/
+*.py[co]
+.pytest_cache/
+
+# Modèles (lourds, non portables : un engine TensorRT se génère sur le Jetson)
 *.pt
 *.engine
 *.onnx
-SESSION_RESUME.md
-tablet_server/analytics_events.jsonl
-tablet_server/rapport_stats.html
-conversation_data/*.jsonl
+models/
 
-# Fichiers générés au runtime (plans, QR codes, notes, stats, backups)
-tablet_server/static/plans/
-tablet_server/static/qrcodes/
-tablet_server/static/notes/
-backups/
-*.bak
+# Données produites par le robot (texte brut, données personnelles possibles)
+conversation_data/*.jsonl
+tablet_server/analytics_events.jsonl
+vision/Screenshot/
 *.log
 
-# Sauvegardes horodatées de fichiers source (voir archives/code_bak/)
-*.bak.*
-archives/code_bak/
+# Fichiers régénérés à chaque session (vidés au démarrage de main.py)
+tablet_server/static/plans/
+tablet_server/static/qrcodes/
 
-# Sortie du skill graphify (graphe de connaissance régénérable)
-graphify-out/
-
-# Captures caméra ponctuelles (scripts/cam_snapshot.sh)
-cam_snapshot*.jpg
-
-# Médias lourds du dossier de réparation : vidéos/photos de constat et manuel
-# constructeur. Utiles sur le robot, mais ~6 Mo de binaires non régénérables et
-# sans valeur pour le code — gardés sur disque, hors dépôt.
-donnees_reparation/media/
-donnees_reparation/*.pdf
-!donnees_reparation/DIAGNOSTIC_*.pdf
-
-# Extraction ponctuelle du flux caméra (vue_camera.jpg)
-vue_camera.jpg
-
-# Notes de salut personnalisé sur des personnes réelles : reste sur le robot
+# Données sur des personnes réelles : restent sur le robot
+vision/face_id/photos/
 salutations.json
 
-# Musique de l'agence (MP3, lue par robot/jingle_player.py) : hors git
+# Musique de l'agence (MP3, lue par robot/jingle_player.py)
 musique/jingles/
+
+# Médias lourds du dossier de réparation (gardés sur disque, hors dépôt)
+docs/donnees_reparation/media/
+docs/donnees_reparation/*.pdf
+!docs/donnees_reparation/DIAGNOSTIC_*.pdf
+
+# Captures ponctuelles (scripts/cam_snapshot.py)
+cam_snapshot*.jpg
+
+# Sortie du skill graphify (régénérable)
+graphify-out/

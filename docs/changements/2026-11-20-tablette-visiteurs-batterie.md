@@ -1,8 +1,8 @@
 # 2026-11-19 / 20 — Tablette sans fil, mémoire des visiteurs, batterie
 
 Journal des changements faits sur le robot ces deux jours, avec leurs raisons. Les
-docs vivantes à jour sont README.md, IINTERIM.md, TABLETTE.md, ASSISTANCE.md et
-INFRASTRUCTURE.md ; ce fichier garde le « pourquoi ».
+docs vivantes à jour sont le README et les fichiers de `docs/` (IINTERIM, TABLETTE, ASSISTANCE,
+INFRASTRUCTURE) ; ce fichier garde le « pourquoi ».
 
 ## Tablette : Bluetooth au lieu de l'USB
 

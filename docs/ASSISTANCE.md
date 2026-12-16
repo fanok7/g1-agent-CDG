@@ -271,7 +271,6 @@ possède les salons mais n'apprend jamais qu'on l'appelle.
 | `/tmp/ai_paused` | Verrou de sourdine (contient le nom du salon) |
 | `/tmp/assist_debug.log` | Trace des demandes vocales |
 | `/tmp/tablet_client.log` | Journal du navigateur de la tablette |
-| `backups/index.html.tablette-audio` | Version 100 % tablette (avant § 13) |
 
 ---
 
@@ -308,9 +307,6 @@ Points d'implémentation :
 - `on_participant_joined` → `push_call_status("connected")` : l'écran passe de
   « En attente d'un responsable… » à « Communication établie ».
 
-Sauvegarde de la version 100 % tablette : `backups/index.html.tablette-audio` et
-`backups/assistance_tool.py.tablette-audio`.
-
 ---
 
 ## 14. Statistiques anonymes
@@ -321,8 +317,7 @@ répondu) est enregistré au raccrochage. `answered` est une heuristique honnêt
 
 La collecte et la visualisation sont décrites ailleurs :
 
-- **[STATISTIQUES.md](STATISTIQUES.md)** — ce qui est mesuré, anonymat, fichiers.
-- **[DASHBOARD.md](DASHBOARD.md)** — le dashboard Streamlit (lancement, lecture, export).
+- **[TELEMETRIE.md](TELEMETRIE.md)** — ce qui est mesuré, anonymat, dashboard Streamlit.
 
 L'ancien dashboard Chart.js (`/admin`) et le rapport HTML autonome ont été retirés
 au profit du dashboard Streamlit unique.

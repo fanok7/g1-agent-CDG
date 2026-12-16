@@ -3,7 +3,7 @@
 Résumé factuel du personnage **I-Interim**, pour comprendre le comportement attendu
 sans lire le code. **Source de vérité : `config.py`** (`SYSTEM_PROMPT_IINTERIM` et ses
 blocs partagés), `agent/events.py` (réflexes et garde-fous codés) et les tools.
-Mis à jour le 2026-11-20.
+Mis à jour le 2026-12-16.
 
 ## Identité et contexte
 
@@ -16,7 +16,7 @@ Mis à jour le 2026-11-20.
   propriétaire de l'agenda. **M. Hammami** = autre contact. **Amine** = responsable IT
   (problème de robot, tablette, informatique : orientation à l'oral seulement).
 - Deux publics : **visiteurs** (candidats, intérimaires) et **Samy / l'agence**
-  (agenda, e-mails, dossiers formation et badge). La voix de Samy est vérifiée côté
+  (agenda, dossiers formation et badge). La voix de Samy est vérifiée côté
   serveur (`agent/speaker_verify.py`) pour les tools d'agenda.
 - **Toujours en français**, quelle que soit la langue du visiteur
   (`_LANGUE_TOUJOURS_FRANCAIS`). La tablette n'a pas de sélecteur de langue.
@@ -31,7 +31,7 @@ cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim
 `iinterim` est le **mode par défaut** (`config.DEFAULT_MODE`) : sans `--mode`, le robot
 démarre aussi en i-intérim. L'agent se lance **à la main** (pas de démarrage
 automatique, choix du 2026-11-20). Seul le service batterie démarre au boot (voir
-INFRASTRUCTURE.md).
+[INFRASTRUCTURE.md](INFRASTRUCTURE.md)).
 
 | | Valeur |
 |---|---|
@@ -113,8 +113,10 @@ Trois mécanismes distincts, à ne pas confondre :
   qu'une autre personne est au premier plan depuis 3 s, la conversation du modèle est
   mise de côté (items supprimés, sans reconnexion), l'écran revient à l'accueil, et si
   la personne a déjà une fiche, son échange est rechargé (« vous en étiez à… »). Un
-  accompagnant qui arrive à côté du visiteur ne déclenche rien. Réglages :
-  `VISITOR_MEMORY_S`, `VISITOR_SWITCH_ABSENT_S`, `VISITOR_SWITCH_STABLE_S`.
+  accompagnant qui arrive à côté du visiteur ne déclenche rien, et rien ne change tant
+  que quelqu'un a parlé dans les 45 dernières secondes (en groupe, le visage de
+  l'interlocuteur sort souvent du cadre). Réglages : `VISITOR_MEMORY_S`,
+  `VISITOR_SWITCH_ABSENT_S`, `VISITOR_SWITCH_STABLE_S`, `VISITOR_SWITCH_QUIET_S`.
 - La mémoire des visiteurs reconnaît un visage parmi les visiteurs des dernières heures,
   sans accord, mais **en mémoire vive seulement** (aucune empreinte sur disque sans
   consentement). À mentionner dans l'analyse d'impact de l'agence.
@@ -153,25 +155,26 @@ après un mot-clé du visiteur, `DORMANT_GROUPS_IINTERIM`).
 | Groupe | Tools | État |
 |---|---|---|
 | Accueil, Samy | `chercher_rdv_personne`, `signaler_visiteur`, `chercher_interimaire`, `enregistrer_visage`, `verifier_visage`, `oublier_mon_visage` | actifs |
-| Agence (Samy) | `agenda_du_jour`, `prochain_rendez_vous`, `rdv_creneau`, `chercher_formation`, `chercher_badge`, `lire_emails_gmail`, `envoyer_email_gmail` | actifs, réservés à Samy (voix vérifiée pour l'agenda) |
-| Tablette | `proposer_choix`, `afficher_texte_ecran`, `afficher_qr_ecran`, `afficher_plan_ecran`, `demander_saisie`, `appeler_assistance` | actifs |
+| Agence (Samy) | `agenda_du_jour`, `prochain_rendez_vous`, `rdv_creneau`, `chercher_formation`, `chercher_badge` | actifs ; l'agenda est réservé à Samy (voix vérifiée) |
+| Tablette | `proposer_choix`, `afficher_texte_ecran`, `afficher_qr_ecran`, `demander_saisie`, `appeler_assistance` | actifs |
 | Vision, corps | `identifier_personne`, `ce_que_je_vois`, `etat_de_mon_corps`, `executer_geste`, `relacher_bras` | actifs |
 | Divers | `date_heure_actuelle`, `recherche_web` | actifs |
 | Vols | 7 tools Airlabs | endormis (mot-clé) |
 | Transport IDF | `prochains_departs_arret`, `calculer_itineraire`, `etat_trafic_idf`, `velib_a_proximite`, `itineraire_velo` | endormis |
-| Hôtels, cartes | `chercher_hotel`, 8 tools Google Maps | endormis |
-| Musique, photo | 4 tools Spotify, `prendre_screenshot` | endormis |
-| Désactivés | `scanner_billet` (RealSense absente), `definir_langue_ecran` (toujours français), `serrer_main`, `jouer_pfc`, `demarrer_pfc` (mains Inspire démontées) | jamais envoyés |
+| Hôtels | `chercher_hotel` | endormi |
+| Musique, photo | `musique_agence_jouer` (musique de l'agence, prioritaire sur une demande vague), 4 tools Spotify, `prendre_screenshot` | endormis |
+| Désactivés | `scanner_billet` (RealSense absente), `definir_langue_ecran` (toujours français), `serrer_main`, `jouer_pfc`, `demarrer_pfc` (mains Inspire démontées), 8 tools Google Maps et `afficher_plan_ecran` (facturation Google Cloud coupée, `GOOGLE_MAPS_ENABLED`) | jamais envoyés |
 
-Prise de **nouveau** rendez-vous sur place : désactivée (`creneaux_disponibles`,
-`creer_rdv` commentés). Le robot propose de prévenir Samy ou de revenir.
+Pas de prise de **nouveau** rendez-vous sur place (code supprimé le 2026-12-16) : le
+robot propose de prévenir Samy ou de revenir.
 
 ## Tablette (mode i-intérim)
 
-Page `tablet_server/templates/iinterim.html` : logo i-intérim, prune, boutons
-Rendez-vous / Déjà inscrit / Recherche de mission / Mon badge, statut à la première
-personne (« Je vous écoute »), niveau de batterie dans l'en-tête, bouton SOS
-« Appeler un conseiller ». Détails : TABLETTE.md, ASSISTANCE.md.
+Page `tablet_server/templates/iinterim.html`, aux couleurs du site i-interim.com
+(anthracite, corail, Roboto) : photo d'accueil, réponses formulées comme le visiteur les
+dirait (« J'ai un rendez-vous », « Je suis déjà inscrit chez vous », « Je cherche du
+travail », « C'est pour mon badge »), niveau de batterie, bouton « Appeler un
+conseiller ». Détails : [TABLETTE.md](TABLETTE.md), [ASSISTANCE.md](ASSISTANCE.md).
 
 ## Différences avec les autres modes
 

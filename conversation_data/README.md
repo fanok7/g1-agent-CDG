@@ -1,10 +1,8 @@
 # conversation_data — corpus de conversations réelles
 
 Dossier créé le 2026-09-24. Objectif : constituer un corpus de conversations
-réelles avec l'agent (visiteurs I-Interim, passagers CDG) pour évaluer et,
-à terme, fine-tuner le pipeline local (`agent_local/`, `--engine local`) —
-voir [changements/2026-09-23-pipeline-local-pourquoi.md](../changements/2026-09-23-pipeline-local-pourquoi.md)
-pour le contexte de ce pipeline.
+réelles avec l'agent (visiteurs I-Interim, passagers CDG) pour évaluer le prompt
+et les tools, et pour un éventuel fine-tuning.
 
 ## Ce qui est collecté
 
@@ -23,7 +21,7 @@ déclenché un appel d'assistance humaine.
 `reason` vaut `session_end`, `low_rating`, ou `assistance_call`.
 
 Ce fichier ne fait **pas doublon** avec `tablet_server/analytics_events.jsonl`
-(télémétrie anonyme du dashboard Streamlit, voir [STATISTIQUES.md](../STATISTIQUES.md))
+(télémétrie anonyme du dashboard Streamlit, voir [TELEMETRIE.md](../docs/TELEMETRIE.md))
 — celui-ci reste anonyme et sert à d'autres fins (statistiques d'usage). Ici,
 c'est le texte brut, gardé exprès pour avoir de la vraie donnée de
 conversation à relire et réutiliser.
@@ -32,9 +30,9 @@ conversation à relire et réutiliser.
 
 Complète `transcripts_archive.jsonl` (qui n'écrit qu'en fin de session) par
 un enregistrement **à chaque tour** (question + tool_calls réels + réponse),
-le format directement utile pour comparer/évaluer/fine-tuner le pipeline
-local plus tard — un tour isolé avec son contexte d'appel d'outils, plutôt
-qu'une conversation entière à ré-découper après coup.
+le format directement utile pour évaluer ou fine-tuner un modèle — un tour
+isolé avec son contexte d'appel d'outils, plutôt qu'une conversation entière à
+ré-découper après coup.
 
 Écrit par `analytics.py` (`log_turn`), appelé depuis `agent/events.py` à la
 fin de chaque réponse parlée, dans **`turns_dataset.jsonl`** :
@@ -43,9 +41,7 @@ fin de chaque réponse parlée, dans **`turns_dataset.jsonl`** :
 ```
 `tool_calls` est la liste réelle des outils appelés par le modèle pendant ce
 tour (nom, arguments, statut ok/error) — permet de voir, pour une question
-donnée, si le bon outil a été appelé avec les bons arguments (le genre de
-problème relevé dans `changements/2026-09-24-vllm-migration.md`, § confusion
-de nom d'outil pour les gestes). `mode` distingue `iinterim`/`cdg`/`daneel`.
+donnée, si le bon outil a été appelé avec les bons arguments. `mode` distingue `iinterim`/`cdg`/`daneel`.
 
 Mêmes précautions que `transcripts_archive.jsonl` ci-dessous (texte brut,
 gitignoré, jamais poussé) — voir § données sensibles.
@@ -87,15 +83,9 @@ reconstruit l'anonymisé en entier depuis le brut.
 python3.8 conversation_data/anonymize_names.py
 ```
 
-**Méthode actuelle : un appel `gpt-4o-mini` par session** (même logique que
-le résumé de mail dans `tools/gmail.py`), donc le texte est envoyé à
-OpenAI pour l'anonymisation. Accepté pour l'instant car les conversations
-transitent de toute façon par l'API Realtime d'OpenAI en temps réel avec le
-moteur `openai` (celui actif aujourd'hui) — ça n'ajoute pas d'exposition
-nouvelle. **Si le pipeline local devient la voie de production**, cette
-étape devra tourner en local (modèle Ollama sur la Thor) pour ne pas
-recréer une fuite vers le cloud que le pipeline local cherche justement à
-éliminer — pas encore fait, à prévoir.
+**Méthode : un appel `gpt-4o-mini` par session**, donc le texte est envoyé à
+OpenAI. Ça n'ajoute pas d'exposition : les conversations passent déjà par
+l'API Realtime d'OpenAI en temps réel.
 
 ## Limites connues
 

@@ -7,7 +7,7 @@
 - **Expressions** : accueil, content, ecoute, reflechit, parle, desole, surpris, perplexe, veille
   (veille après 60 s sans visage). `surpris` et `perplexe` existent mais rien ne les déclenche.
 - **Regard** : service `g1-visage`, caméra du nez, toujours. Aucun moteur.
-- **Caméras** : noms fixes `~/cameras/<nom>` sur la Thor, voir CAMERAS.md.
+- **Caméras** : noms fixes `~/cameras/<nom>` sur la Thor, voir [THOR.md](../THOR.md) § Caméras.
 - **Retour** : fichiers d'origine dans `~/sauvegardes_visage_2026-11-25` (Orin) ; flash d'origine
   `~/visage_backup/flash_avant_v2_2026-11-25.bin` (Thor, à réécrire à l'adresse 0).
 - **À vérifier agent lancé** : bouche synchronisée, sens du regard, charge de la Thor.

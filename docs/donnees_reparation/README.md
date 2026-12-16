@@ -10,8 +10,8 @@ Documents et mesures liés au diagnostic matériel du G1 (hors code).
   fantôme à la bascule) restent justes ; seule l'interprétation est fausse. Contrôle à
   faire en premier : accéléromètre de `rt/lowstate` au repos ≈ (0, 0, +9,8).
   Données brutes et scripts de l'enquête : `~/archives_panne_g1_2026.tar.gz`.
-- `RH56DFTP-E2 SOP.pdf` — documentation constructeur des mains Inspire
-  (registres Modbus utilisés par `scripts/inspire_sop_check.py`).
+- `RH56DFTP-E2 SOP.pdf` — documentation constructeur des mains Inspire (registres
+  Modbus), sur le disque du robot, hors dépôt.
 - `graphiques/` — graphiques du rapport (profil, zoom engagement, directions, jambe),
   en français et en anglais (`*_en.png`).
 - `media/` — captures et vidéos de constat (caméra, panne de jambe).
