@@ -310,6 +310,7 @@ _ASKS_KNOWN = re.compile(r"\b(tu|vous) (me|nous) (connai|reconnai)|qui (suis-je|
 # reposée 14 fois en 3 min, nom demandé à Anne pourtant reconnue).
 _accueil_asked_at = 0.0
 _dit_inscrit_at = 0.0          # dernière fois qu'un visiteur a dit « déjà inscrit »
+_last_user_speech_at = 0.0     # dernière phrase entendue — bloque le changement de visiteur
 _DIT_INSCRIT = re.compile(r"d[ée]j[aà]\s+(inscrit|enregistr)|suis\s+inscrit|inscrit\s+chez\s+vous", re.I)
 _identified = (None, 0.0, '')  # (prénom nom, heure, fiche) trouvé par chercher_interimaire / verifier_visage
 _filieres_asked_at = 0.0     # dernière fois que le robot a énuméré les 3 filières
@@ -787,6 +788,7 @@ async def receive_events_loop(ws):
             _sst = globals().get('_speech_started_ts')
             if not transcript.strip():
                 continue   # rien de compréhensible (bruit) : pas de ligne vide, pas de réponse
+            globals()['_last_user_speech_at'] = time.time()
             if _sst is not None:
                 print(f'[Toi] {transcript}  (VAD→transcription : {int((time.time() - _sst) * 1000)}ms)')
             else:
@@ -1676,7 +1678,10 @@ async def face_greeting_loop(ws):
         if main_id != cand_id:
             cand_id, cand_since = main_id, now
         if (main_id and main_id != _visitors.active_id
-                and now - cand_since >= _STABLE_S and now - last_seen_active >= _ABSENT_S):
+                and now - cand_since >= _STABLE_S and now - last_seen_active >= _ABSENT_S
+                # Conversation en cours (quelqu'un a parlé récemment) : on ne la vide
+                # pas — en groupe, le visage de l'interlocuteur sort souvent du cadre.
+                and now - _last_user_speech_at >= _config.VISITOR_SWITCH_QUIET_S):
             if await _switch_visitor(ws, main_id):
                 last_seen_active = now
         # Le visiteur dont la conversation est chargée est-il encore là ? Si oui,

@@ -35,23 +35,45 @@ def _handler(nom: str) -> str:
     if not _terme_valide(nom):
         return 'Veuillez fournir un nom de famille valide.'
     try:
-        result = _supabase.table('formation') \
-            .select('nom, prenom, fpi, fphi, typo, certif, carte_pro, badge_date_expiration') \
-            .ilike('nom', f'%{nom}%') \
-            .limit(3) \
-            .execute()
-        if not result.data:
+        # Le modèle passe souvent le nom complet (« Mamoudou Sissoko ») : un ilike sur
+        # la colonne nom ne trouvait alors rien. On essaie chaque mot, le plus long
+        # d'abord, et on garde les lignes dont le prénom/nom contient tous les mots.
+        mots = [m for m in nom.split() if _terme_valide(m)] or [nom.strip()]
+        data = []
+        for mot in sorted(mots, key=len, reverse=True):
+            data = _supabase.table('formation') \
+                .select('nom, prenom, fpi, fphi, typo, certif, carte_pro, badge_date_expiration') \
+                .ilike('nom', f'%{mot}%') \
+                .limit(10) \
+                .execute().data
+            if data:
+                break
+        if len(mots) > 1 and data:
+            complets = [c for c in data if all(
+                m.lower() in f"{c.get('prenom') or ''} {c.get('nom') or ''}".lower() for m in mots)]
+            data = complets or data
+        if not data:
             return f'Aucune personne trouvée pour le nom "{nom}".'
+        from tools.interimaire_tool import _validite   # import tardif : interimaire importe ce module
         lignes = []
-        for c in result.data:
+        for c in data[:3]:
+            etats, a_renouveler = [], []
+            for lib, k in (('FPI', 'fpi'), ('FPHI', 'fphi'), ('certification', 'certif'),
+                           ('carte pro', 'carte_pro'), ('badge', 'badge_date_expiration')):
+                if k == 'badge_date_expiration' and not c.get(k):
+                    continue   # vide dans 97 % des fiches : le badge se lit avec chercher_badge
+                txt, expire = _validite(c.get(k))
+                etats.append(f'{lib} {txt}')
+                if expire:
+                    a_renouveler.append(lib)
             lignes.append(
-                f"{c.get('prenom','')} {c.get('nom','')} — "
-                f"Type: {c.get('typo') or 'non renseigné'} — "
-                f"FPI: {c.get('fpi') or 'non planifié'} — "
-                f"FPHI: {c.get('fphi') or 'non planifié'} — "
-                f"Certif: {c.get('certif') or 'non planifié'} — "
-                f"Badge expire: {c.get('badge_date_expiration') or 'aucun'}"
+                f"{c.get('prenom','')} {c.get('nom','')} (type {c.get('typo') or 'non renseigné'}) — "
+                f"dates de fin de validité : {' ; '.join(etats)}. "
+                + (f"À renouveler : {', '.join(a_renouveler)}." if a_renouveler
+                   else "Tout ce qui est renseigné est valable.")
             )
+        if len(data) > 1:
+            lignes.append('Plusieurs personnes correspondent : demande le prénom avant de répondre.')
         return '\n'.join(lignes)
     except Exception as e:
         print(f'[SUPABASE] ERREUR : {e}')
@@ -61,10 +83,14 @@ def _handler(nom: str) -> str:
 register(
     schema={
         'name': 'chercher_formation',
-        'description': 'Recherche les infos de formation d\'une personne par son nom de famille.',
+        'description': (
+            'Recherche les formations d\'une personne (FPI, FPHI, certification, carte pro, badge) '
+            'avec leurs dates de fin de validité et ce qui est à renouveler. Donne les dates '
+            'et ce qui est à renouveler tels quels, sans paraphraser vaguement.'),
         'parameters': {
             'type': 'object',
-            'properties': {'nom': {'type': 'string'}},
+            'properties': {'nom': {'type': 'string',
+                                   'description': 'Nom de famille, ou prénom et nom (ex: Mamoudou Sissoko)'}},
             'required': ['nom']
         }
     },

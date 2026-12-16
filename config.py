@@ -52,7 +52,7 @@ VERBOSE_LOGS = _env('G1_VERBOSE_LOGS', '0') == '1'
 
 # ── Audio ─────────────────────────────────────────────────────────────────────
 VOLUME_BOOST = 3.0    # gain logiciel appliqué à la voix du robot avant le HP
-ROBOT_VOLUME = 70     # volume du haut-parleur (0-100, AudioClient SDK)
+ROBOT_VOLUME = 100     # volume du haut-parleur (0-100, AudioClient SDK)
 # Gain appliqué au micro AVANT envoi à l'API (1.0 = brut). Anker PowerConf en
 # 360° capte large et fort - baisser réduit les faux déclenchements du VAD sur
 # le bruit ambiant. <1.0 atténue, >1.0 amplifie.
@@ -79,6 +79,9 @@ VISITOR_MEMORY_S = float(_env('VISITOR_MEMORY_S', str(4 * 3600)))
 # Une personne qui arrive À CÔTÉ du visiteur (accompagnant) ne déclenche rien.
 VISITOR_SWITCH_ABSENT_S = float(_env('VISITOR_SWITCH_ABSENT_S', '10'))
 VISITOR_SWITCH_STABLE_S = float(_env('VISITOR_SWITCH_STABLE_S', '3'))
+# ...ET personne n'a parlé depuis QUIET_S secondes (sinon la conversation de groupe
+# était vidée dès que le visage de l'interlocuteur sortait du cadre).
+VISITOR_SWITCH_QUIET_S = float(_env('VISITOR_SWITCH_QUIET_S', '45'))
 # Sortie de TOUS les sons (voix de l'agent, musique Spotify, voix du responsable
 # pendant un appel d'assistance) : 'usb' = haut-parleur de l'Anker PowerConf
 # (branché sur l'Orin NX) ; 'robot' = haut-parleur intégré du G1 (SDK Unitree).
