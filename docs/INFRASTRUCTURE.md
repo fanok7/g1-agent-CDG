@@ -22,7 +22,6 @@ de l'Orin. Si le routage ne passe pas : transfert de port VSCode (panneau PORTS)
 | --- | --- |
 | 8000 | tablette (`tablet_server`, dans `main.py`) ; page « Robot en veille » de `g1-battery` quand l'agent est arrêté |
 | 8080 | `vision_server.py` : réception des envois de la Thor, flux MJPEG `/stream` |
-| 8090 | `samy-agenda` (agenda de Samy pour son écran ESP32) |
 | 8501 | dashboard de télémétrie Streamlit ([TELEMETRIE.md](TELEMETRIE.md)) |
 | 8888 | `dashboard.py` : superviseur de l'ESP32 de la bouche |
 | 9876 (local) | socket des émotions vers `dashboard.py` |
@@ -61,15 +60,14 @@ port 8000 : `pkill -f g1_agent_interim/main.py`.
 | --- | --- | --- |
 | `g1-battery` (+ `g1-battery.timer`) | batterie : page de veille, SMS, journal, annonces vocales | 2 min après le boot |
 | `g1-dashboard` | `dashboard.py`, superviseur ESP32 (bouche), port 8888 | boot |
-| `samy-agenda` | `Ecran_de_samy/samy_agenda_server.py`, agenda pour l'écran de Samy | boot |
 | `bt-nap-pan0`, `dnsmasq-pan0`, `pan0-net`, `bt-agent` | réseau Bluetooth de la tablette (serveur, DHCP, NAT + pare-feu, appairage) | boot |
 | `adb-reverse-tablet` | tunnel USB vers la tablette (secours) | boot |
 
-Unités fournies dans `scripts/` (sauf `samy-agenda`, installée à la main), installées dans
-`/etc/systemd/system/`.
+Unités installées dans `/etc/systemd/system/` ; celles de `g1-battery`, `g1-dashboard`,
+`pan0-net` et `adb-reverse-tablet` sont fournies dans `scripts/`.
 
 ```bash
-for s in g1-battery g1-battery.timer g1-dashboard samy-agenda bt-nap-pan0 dnsmasq-pan0 pan0-net adb-reverse-tablet; do
+for s in g1-battery g1-battery.timer g1-dashboard bt-nap-pan0 dnsmasq-pan0 pan0-net adb-reverse-tablet; do
   printf "%-22s %s / %s\n" "$s" "$(systemctl is-enabled $s 2>&1)" "$(systemctl is-active $s 2>&1)"
 done
 ```

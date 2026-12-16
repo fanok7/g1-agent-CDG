@@ -19,7 +19,6 @@ import pytz
 import requests
 
 import ipc
-from tablet_server.server import mark_visitor_waiting
 from tools.registry import register
 
 _PARIS = pytz.timezone("Europe/Paris")
@@ -31,11 +30,6 @@ from config import (SMS_GATEWAY_URL as _SMS_GATEWAY_URL,
                     SMS_GATEWAY_PASS as _SMS_GATEWAY_PASS,
                     SMS_GATEWAY_DEVICE_ID as _SMS_GATEWAY_DEVICE_ID,
                     SMS_SAMY_PHONE as _SMS_SAMY_PHONE)
-
-# Écran de notification de Samy (ESP32, voir Projet/écran interactif) — best-effort
-# en plus du SMS, pas un remplacement : on garde le SMS tant que l'écran n'a pas
-# fait ses preuves. URL typique : http://<ip-lan-esp32>/notify.
-from config import SAMY_SCREEN_URL as _SAMY_SCREEN_URL, SAMY_SCREEN_TOKEN as _SAMY_SCREEN_TOKEN
 
 # Anti-spam : le modèle "mini" rappelle parfois un tool plusieurs fois pour le
 # même événement (oubli/répétition, cf. autres réflexes du projet). Sans
@@ -121,29 +115,7 @@ def _handler(nom: str = "", message: str = "", **_kwargs) -> str:
         except Exception as e:
             print(f"[SMS] Échec notification Samy : {e}", flush=True)
 
-    def _send_screen():
-        if not (_SAMY_SCREEN_URL and _SAMY_SCREEN_TOKEN):
-            return
-        try:
-            requests.post(
-                _SAMY_SCREEN_URL,
-                headers={"X-Auth-Token": _SAMY_SCREEN_TOKEN},
-                json={"texte": texte},
-                timeout=4,
-            )
-        except Exception as e:
-            print(f"[SAMY_SCREEN] Échec affichage écran : {e}", flush=True)
-
     threading.Thread(target=_send, daemon=True).start()
-    threading.Thread(target=_send_screen, daemon=True).start()
-
-    # Le visiteur reste présent en attendant Samy — si Samy appuie sur
-    # "Candidat Suivant" sur son écran pendant ce temps, le robot pourra le
-    # lui annoncer directement (voir tablet_server.server /api/samy-ready).
-    try:
-        mark_visitor_waiting()
-    except Exception:
-        pass
 
     return "Samy a été prévenu par SMS."
 

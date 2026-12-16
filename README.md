@@ -167,7 +167,6 @@ tests/             tests unitaires (python3.8 -m pytest tests)
 docs/              documentation détaillée
 dashboard.py       superviseur de l'ESP32 de la bouche (port 8888)
 dashboard_stats.py dashboard de télémétrie (Streamlit, port 8501)
-Ecran_de_samy/     service de l'agenda affiché sur l'écran de Samy
 tablette_g1link/   appli Android qui garde la tablette reliée au robot
 conversation_data/ corpus de conversations (hors git) et son anonymiseur
 ```

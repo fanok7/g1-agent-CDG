@@ -265,14 +265,12 @@ N8N_HOTEL_WEBHOOK_URL = _env('N8N_HOTEL_WEBHOOK_URL', 'https://n8n.i-interim.com
 N8N_NOTE_URL          = _env('N8N_NOTE_URL',          'https://n8n.i-interim.com/webhook/note')
 N8N_NOTE_SAVE_URL     = _env('N8N_NOTE_SAVE_URL',     'https://n8n.i-interim.com/webhook/note-save')
 
-# ── Prévenir Samy : passerelle SMS + écran ESP32 (tools/visitor_notify_tool.py)
+# ── Prévenir Samy : passerelle SMS (tools/visitor_notify_tool.py) ──────────────
 SMS_GATEWAY_URL       = _env('SMS_GATEWAY_URL')
 SMS_GATEWAY_USER      = _env('SMS_GATEWAY_USER')
 SMS_GATEWAY_PASS      = _env('SMS_GATEWAY_PASS')
 SMS_GATEWAY_DEVICE_ID = _env('SMS_GATEWAY_DEVICE_ID')
 SMS_SAMY_PHONE        = _env('SMS_SAMY_PHONE')
-SAMY_SCREEN_URL       = _env('SAMY_SCREEN_URL')     # ex. http://<ip-esp32>/notify
-SAMY_SCREEN_TOKEN     = _env('SAMY_SCREEN_TOKEN')
 
 # ── Voix locale Piper (annonces du robot, robot/piper_tts.py) ─────────────────
 PIPER_VOICE_MODEL = _env('PIPER_VOICE_MODEL', '/home/unitree/piper_voices/fr_FR-siwis-medium.onnx')
