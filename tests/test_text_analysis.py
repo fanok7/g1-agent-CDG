@@ -12,6 +12,7 @@ os.environ.setdefault("ROBOT_MODE", "iinterim")
 
 from agent.text_analysis import (  # noqa: E402
     _asks_body_state, _asks_transport, _detect_lang, _proposes_assistance,
+    _repeats_robot,
 )
 
 
@@ -41,3 +42,27 @@ def test_proposition_d_assistance():
     assert _proposes_assistance(
         "Je peux contacter un responsable pour vous. Touchez « Oui, appeler » sur l'écran pour confirmer.")
     assert not _proposes_assistance("Bonjour, que puis-je faire pour vous ?")
+
+
+def test_echo_de_la_voix_du_robot():
+    # Copies relevées dans l'archive (30/11 et 16/12) : la phrase du robot
+    # revient comme si le visiteur l'avait dite.
+    robot = "Parfait, je transmettrai ça à Samy. Vous pouvez patienter, il va arriver."
+    assert _repeats_robot(robot, robot)
+    accueil = ("Bonjour et bienvenue chez i-intérim, je suis le robot d'accueil, ravi de "
+               "vous voir. Qu'est-ce qui vous amène aujourd'hui ?")
+    assert _repeats_robot(accueil, accueil)
+    # Un mot de travers dans la copie : toujours un écho.
+    assert _repeats_robot(
+        "Parfait, je transmets ça à Samy. Vous pouvez patienter, il va arriver.", robot)
+
+
+def test_le_visiteur_reprend_une_option_ce_n_est_pas_un_echo():
+    question = ("Vous cherchez plutôt une mission en sûreté aéroportuaire, en soins "
+                "infirmiers, ou en conduite poids lourd ou bus ?")
+    assert not _repeats_robot("Conduite poids lourd ou bus.", question)
+    assert not _repeats_robot("Elle a tout ce qu'il faut.",
+                              "Vous voulez dire « Elle a tout ce qu'il faut » ?")
+    assert not _repeats_robot(
+        "Oui, mes diplômes et mon permis sont à jour pour la sûreté.",
+        "Vos diplômes/permis pour cette filière sont à jour ?")

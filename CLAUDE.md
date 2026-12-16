@@ -119,6 +119,10 @@ Prompts : `SYSTEM_PROMPT_*` dans `config.py`, assemblés à partir de blocs part
     fantômes apparaissent ;
   - `_TRAILING_SILENCE_S` (3 s de silence envoyés après la parole) ; sans lui, OpenAI ne
     termine jamais la phrase.
+- Le prompt du transcripteur contient la dernière phrase du robot
+  (`transcription_config`). Sur un son peu clair, il la recopie comme si le visiteur
+  l'avait dite. `_is_echo` (`events.py`) jette ces copies : au moins 10 mots, dont 90 %
+  repris d'une des deux dernières phrases du robot.
 - Drapeaux : `/tmp/agent_responding` (le robot parle, micro coupé) et `/tmp/ai_paused`
   (appel d'assistance, IA en sourdine). S'ils restent après un crash, le robot est muet :
   les supprimer (ils sont aussi effacés au démarrage).

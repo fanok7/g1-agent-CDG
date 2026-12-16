@@ -7,7 +7,31 @@ Sorti de events.py le 2026-11-18 : fonctions pures (aucune variable de la boucle
 de conversation), donc lisibles et testables isolément.
 """
 
+import difflib
 import re
+
+
+# Écho de la voix du robot : la transcription recopie parfois mot pour mot une
+# phrase que le robot vient de dire, soit parce que le micro capte le
+# haut-parleur, soit parce que le transcripteur recopie son prompt, qui contient
+# cette phrase (agent/session.py, transcription_config). Archive : copies à
+# 100 % de 12, 19 et 36 mots les 23/11, 30/11 et 16/12. Un visiteur qui reprend
+# une option proposée (« Conduite poids lourd ou bus. », 5 mots) reste sous le
+# seuil de longueur.
+_ECHO_MIN_MOTS = 10
+_ECHO_TAUX = 0.9
+
+
+def _repeats_robot(transcript, robot_text):
+    """Vrai si la transcription (au moins 10 mots) reprend, dans l'ordre, au
+    moins 90 % de ses mots d'une phrase du robot."""
+    mots = re.findall(r"\w+", (transcript or "").lower())
+    if len(mots) < _ECHO_MIN_MOTS:
+        return False
+    robot = re.findall(r"\w+", (robot_text or "").lower())
+    sm = difflib.SequenceMatcher(None, mots, robot, autojunk=False)
+    communs = sum(b.size for b in sm.get_matching_blocks())
+    return communs >= _ECHO_TAUX * len(mots)
 
 
 # Verbes/tournures en tête de la partie GAUCHE d'un choix "X ou Y ?" — à

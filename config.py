@@ -293,6 +293,7 @@ _STYLE_REPONSE = (
 _REGLES_TOOLS = """
 Règles :
 - Appelle le tool directement, sans l'annoncer ; ne réponds jamais de mémoire quand un tool existe. Un seul tool à la fois (executer_geste peut accompagner une réponse).
+- Une action (geste, SMS, musique, photo, affichage) n'est faite que si tu as appelé son tool : ne dis jamais l'avoir faite sans cet appel, et ne prétends jamais ne pas savoir faire ce qu'un de tes tools fait. N'invente jamais un nom ni une réponse que la personne n'a pas clairement donnés : dans le doute, demande.
 - Erreur de tool → "information indisponible", sans détail technique.
 - Parle naturellement : pas de liste, pas de jargon (API, JSON, caméra…), ne commente jamais ce que tu fais ou penses ("je vais vérifier", "alors"…).
 - Tout ce que tu écris est lu à voix haute : jamais de didascalie ni d'action entre parenthèses.

@@ -88,8 +88,18 @@ def _unauthorized():
 _current_choices = []  # type: List[str]
 _chat_history = []     # type: List[dict]   [{"role": "user"|"assistant", "text": "..."}, ...]
 _CHAT_HISTORY_MAX = 50
+_rejoues = 0           # bulles en tête de _chat_history réaffichées d'une visite
+                       # précédente (push_session_reset) : déjà archivées
 _subscribers = []       # type: List[asyncio.Queue]
 _loop = None            # type: Optional[asyncio.AbstractEventLoop]
+
+
+def _a_archiver():
+    """Échanges de la session à archiver, sans ceux réaffichés d'une visite
+    précédente (ils l'ont été à la fin de celle-ci : 19 % de doublons dans
+    l'archive avant le 2026-12-16)."""
+    return list(_chat_history[_rejoues:])
+
 
 # File d'attente locale conservée pour compat (ancien nom importé ailleurs) —
 # la vraie destination des réponses tactiles est agent.text_input.input_queue
@@ -293,11 +303,12 @@ async def reset(request: Request):
     parti) pour ne pas exposer la session précédente au visiteur suivant."""
     if not _authorized(request):
         return _unauthorized()
-    global _current_state, _current_choices, _current_lang, _pending_confirm
-    if _chat_history:
+    global _current_state, _current_choices, _current_lang, _pending_confirm, _rejoues
+    echanges = _a_archiver()
+    if echanges:
         try:
             import analytics
-            analytics.log_transcript("session_end", list(_chat_history))
+            analytics.log_transcript("session_end", echanges)
         except Exception:
             pass
     _current_state = {"type": "idle"}
@@ -305,6 +316,7 @@ async def reset(request: Request):
     _current_lang = "fr"
     _pending_confirm = None   # une demande vocale non confirmée ne survit pas à la session
     del _chat_history[:]   # vide la liste en place (référence conservée par push_chat)
+    _rejoues = 0
     return {"ok": True}
 
 
@@ -325,7 +337,7 @@ async def rating(request: Request):
         # (optimiser prompt/tools) — le fichier anonyme, lui, ne garde que la note.
         try:
             if int(note) <= 2:
-                analytics.log_transcript("low_rating", list(_chat_history),
+                analytics.log_transcript("low_rating", _a_archiver(),
                                           {"note": note, "question": question})
         except (TypeError, ValueError):
             pass
@@ -449,7 +461,7 @@ def push_call_end():
                                answered=bool(duree >= 5), duration_s=duree)
             # Appel d'assistance = le robot n'a pas suffi seul : archive le texte
             # intégral pour comprendre pourquoi (prompt/tool manquant, incompréhension…).
-            analytics.log_transcript("assistance_call", list(_chat_history),
+            analytics.log_transcript("assistance_call", _a_archiver(),
                                       {"motif": info.get("motif", ""), "duration_s": duree})
         except Exception:
             pass
@@ -473,20 +485,23 @@ def push_session_reset(chat=None):
     """Changement de visiteur (agent/events.py, mémoire des visiteurs) : écran
     remis à l'accueil, puis réaffichage des derniers échanges du visiteur qui
     revient (`chat` = [{role, text}], vide pour un nouveau visiteur)."""
-    global _current_state, _current_choices, _pending_confirm
-    if _chat_history:
+    global _current_state, _current_choices, _pending_confirm, _rejoues
+    echanges = _a_archiver()
+    if echanges:
         try:
             import analytics
-            analytics.log_transcript("session_end", list(_chat_history))
+            analytics.log_transcript("session_end", echanges)
         except Exception:
             pass
     _current_state = {"type": "idle"}
     _current_choices = []
     _pending_confirm = None
     del _chat_history[:]
+    _rejoues = 0
     _broadcast({"session_reset": True})
     for entry in chat or []:
         push_chat(entry["role"], entry["text"])
+    _rejoues = len(_chat_history)   # échanges réaffichés : déjà archivés
 
 
 def push_battery(info):
@@ -502,7 +517,11 @@ def push_chat(role, text):
     """Ajoute une bulle à la conversation affichée sur la tablette (rôle
     'user' ou 'assistant'). Appelée par agent/events.py avec exactement le
     texte transcrit du micro / le texte réellement prononcé par le robot."""
+    global _rejoues
     entry = {"role": role, "text": text}
     _chat_history.append(entry)
-    del _chat_history[:-_CHAT_HISTORY_MAX]
+    trop = len(_chat_history) - _CHAT_HISTORY_MAX
+    if trop > 0:
+        del _chat_history[:trop]
+        _rejoues = max(0, _rejoues - trop)
     _broadcast({"chat": entry})

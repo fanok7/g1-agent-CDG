@@ -198,6 +198,7 @@ _TOOL_INSTRUCTIONS = {
 from agent.text_analysis import (  # noqa: E402
     _extract_named_choices, _asks_transport, _asks_body_state,
     _proposes_assistance, _looks_fallback, _detect_lang, _LANG_NAMES,
+    _repeats_robot,
 )
 
 
@@ -226,14 +227,19 @@ def _response_create(tool_name=None):
 
 # ── Transcriptions fantômes ───────────────────────────────────────────────────
 # Sur du bruit ou l'écho de sa propre voix, la transcription invente souvent un
-# mot isolé. Ignoré s'il arrive peu après la fin de parole du robot ; les
-# formules typiques de sous-titres sont ignorées toujours. « oui »/« non » ne
-# sont JAMAIS filtrés (vraies réponses courtes).
+# mot isolé (ou « Bonjour, monsieur. »). Ignoré s'il arrive peu après la fin de
+# parole du robot ; les formules typiques de sous-titres sont ignorées toujours.
+# « oui »/« non » ne sont JAMAIS filtrés (vraies réponses courtes).
 _PHANTOM_WORDS = {"bonjour", "d'accord", "ok", "okay", "merci", "euh", "hum", "hmm",
-                  "ah", "oh", "bon", "voilà", "salut", "bye"}
+                  "ah", "oh", "bon", "voilà", "salut", "bye",
+                  "bonjour monsieur", "bonjour madame"}
 _PHANTOM_ALWAYS = ("sous-titr", "merci d'avoir regardé", "abonnez-vous")
 _PHANTOM_WINDOW_S = 6.0
 _drop_resp = False   # réponse en cours à jeter (déclenchée par un fantôme)
+
+# Dernières phrases du robot (celle qui est aussi dans le prompt du
+# transcripteur) : une transcription qui en recopie une est un écho (_is_echo).
+_robot_said = collections.deque(maxlen=2)
 
 
 # Ce que le visiteur a réellement dit ou tapé (derniers tours) : signaler_visiteur
@@ -367,6 +373,12 @@ def _is_phantom(transcript: str) -> bool:
     low = transcript.lower().strip()
     if any(p in low for p in _PHANTOM_ALWAYS):
         return True
+    # I-Interim transcrit en français forcé : une phrase qui a des lettres mais
+    # aucune lettre latine (coréen reçu en septembre) n'est que du bruit. Une
+    # phrase de chiffres seuls (date de naissance) n'est pas concernée.
+    if _config.ROBOT_MODE == 'iinterim' and re.search(r'[^\W\d_]', low) \
+            and not re.search(r'[a-zà-ÿœæ]', low):
+        return True
     mot = re.sub(r"[^\w']+", " ", low.replace("’", "'")).strip()
     if mot not in _PHANTOM_WORDS:
         return False
@@ -375,6 +387,10 @@ def _is_phantom(transcript: str) -> bool:
             return time.time() - float(f.read()) < _PHANTOM_WINDOW_S
     except (OSError, ValueError):
         return False
+
+
+def _is_echo(transcript: str) -> bool:
+    return any(_repeats_robot(transcript, dit) for dit in _robot_said)
 
 
 def _set_responding(state: bool):
@@ -750,12 +766,13 @@ async def receive_events_loop(ws):
                 print(f'[Toi] {transcript}  (VAD→transcription : {int((time.time() - _sst) * 1000)}ms)')
             else:
                 print(f'[Toi] {transcript}')
-            if transcript and _is_phantom(transcript):
+            if transcript and (_is_phantom(transcript) or _is_echo(transcript)):
                 # Mot isolé inventé par la transcription sur du bruit / l'écho
                 # de la voix du robot (constaté le 2026-11-18 : « Bonjour. »,
-                # « D'accord. », « OK. » jamais dits) : on annule la réponse
-                # lancée automatiquement et on retire l'énoncé de la conversation.
-                print(f'[MICRO] Ignoré (transcription fantôme) : {transcript!r}')
+                # « D'accord. », « OK. » jamais dits), ou phrase du robot
+                # recopiée (_is_echo) : on annule la réponse lancée
+                # automatiquement et on retire l'énoncé de la conversation.
+                print(f'[MICRO] Ignoré (transcription fantôme ou écho) : {transcript!r}')
                 if e.get('item_id'):
                     await ws.send(json.dumps({'type': 'conversation.item.delete',
                                               'item_id': e['item_id']}))
@@ -939,6 +956,7 @@ async def receive_events_loop(ws):
             if audio_buf:
                 print(f'[G1] {text_buf}')
                 _visitors.log('robot', text_buf)
+                _robot_said.append(text_buf)
                 try:
                     await update_transcription_context(ws, text_buf.strip())
                 except Exception as _ex:
@@ -1500,6 +1518,7 @@ async def _switch_visitor(ws, new_id) -> bool:
                      _filieres_asked_at=0.0, _last_user_text='',
                      _assist_confirm_shown=False, _greeting_turn=False,
                      _turn_tool_calls=[])
+    _robot_said.append(_visitors.last_robot_text(new_id) or '')
     try:
         await update_transcription_context(ws, _visitors.last_robot_text(new_id))
     except Exception:

@@ -20,6 +20,11 @@ déclenché un appel d'assistance humaine.
 ```
 `reason` vaut `session_end`, `low_rating`, ou `assistance_call`.
 
+Quand un visiteur reconnu revient, la tablette réaffiche ses derniers échanges.
+Depuis le 2026-12-16, ces échanges ne sont plus archivés une seconde fois. Avant
+cette date, environ 19 % des répliques de l'archive sont des doublons, placés en
+tête de session.
+
 Ce fichier ne fait **pas doublon** avec `tablet_server/analytics_events.jsonl`
 (télémétrie anonyme du dashboard Streamlit, voir [TELEMETRIE.md](../docs/TELEMETRIE.md))
 — celui-ci reste anonyme et sert à d'autres fins (statistiques d'usage). Ici,
