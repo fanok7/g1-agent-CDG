@@ -75,7 +75,7 @@ def volume(int16) -> None:
 
 def _boucle():
     proc, essai, dit = None, 0.0, False
-    expr, t_expr, vol_env = None, 0.0, -1
+    expr, t_expr, vol_env, t_vol = None, 0.0, -1, 0.0
     while True:
         time.sleep(PERIODE)
         now = time.time()
@@ -100,9 +100,13 @@ def _boucle():
         if e != expr or now - t_expr > 5:      # rappel : l'ESP32 a pu redémarrer
             expr, t_expr = e, now
             lignes.append('e ' + e)
-        v = _vol if now - _vol_t < 0.3 else 0
-        if _vol_t and (v != vol_env or (_etat == 'parle' and now - _vol_t < 2)):
-            vol_env = v
+        # Bouche = la voix réellement jouée, rien d'autre. Pendant « parle », le volume est
+        # renvoyé toutes les 0,2 s même à 0 : sans nouvelles depuis 0,7 s, le firmware
+        # animait une bouche simulée et le robot remuait les lèvres en silence (attente
+        # d'un tool, fin de réponse, avant le 1er son).
+        v = _vol if now - _vol_t < 0.15 else 0
+        if v != vol_env or (_etat == 'parle' and now - t_vol > 0.2):
+            vol_env, t_vol = v, now
             lignes.append('v %d' % v)
         if not lignes:
             continue
