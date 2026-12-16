@@ -179,7 +179,7 @@ def _save_text_retrieval_qr(titre, contenu_texte):
 def _afficher_texte_ecran_handler(titre, contenu_texte):
     # QR de récupération inutile en i-intérim (2026-11-24) : le visiteur est déjà à
     # l'agence, peu le scannent, le lien n8n expire en 24 h et l'appel à n8n retardait
-    # l'affichage (jusqu'à 6 s). Gardé en CDG / daneel. Import tardif : le mode peut
+    # l'affichage (jusqu'à 6 s). Gardé en CDG. Import tardif : le mode peut
     # être fixé par main.py après l'import de ce module.
     import config
     if (getattr(config, "ROBOT_MODE", "") or "").lower() == "iinterim":

@@ -31,29 +31,13 @@ def _vprint(*args, **kwargs):
 # options) plutôt que de planter dessus.
 _parser = argparse.ArgumentParser(description="G1 Agent Interim — agent vocal d'accueil")
 _parser.add_argument(
-    "--mode", choices=["cdg", "iinterim", "daneel"], default=None,
-    help="Personnage actif : 'cdg' (Terminal 2F), 'iinterim' (agence) ou "
-         "'daneel' (interprète fr↔zh). Omis = mode par défaut codé dans config.py.",
+    "--mode", choices=["cdg", "iinterim"], default=None,
+    help="Personnage actif : 'cdg' (Terminal 2F) ou 'iinterim' (agence). "
+         "Omis = mode par défaut codé dans config.py.",
 )
-_parser.add_argument(
-    "--translate", dest="translate", action="store_true",
-    help="Force la traduction interprète (fr↔zh). Activé automatiquement avec --mode daneel.",
-)
-_parser.add_argument(
-    "--no-translate", dest="translate", action="store_false",
-    help="Désactive la traduction interprète (persona daneel conversationnel normal).",
-)
-_parser.set_defaults(translate=None)
 _args, _ = _parser.parse_known_args()
 if _args.mode:
     os.environ["ROBOT_MODE"] = _args.mode
-if _args.translate is True:
-    os.environ["ROBOT_TRANSLATE"] = "1"
-elif _args.translate is False:
-    os.environ.pop("ROBOT_TRANSLATE", None)
-elif _args.mode == "daneel":
-    # Par défaut, le mode daneel est interprète ; --no-translate le désactive.
-    os.environ.setdefault("ROBOT_TRANSLATE", "1")
 
 import config
 # Transmet aux sous-processus (vision_server…) le mode RÉELLEMENT retenu : sans
@@ -66,7 +50,6 @@ import asyncio
 import threading
 import subprocess
 import time
-import json
 import robot.hardware as hardware
 import robot.spotify_player as spotify_player
 from robot import hand_idle
@@ -74,36 +57,29 @@ from robot import thor_remote
 from robot.gestures import execute_gesture
 
 # Chargement des tools — l'import suffit à les enregistrer dans le registry.
-# En mode daneel (interprète), on n'importe QUE les outils minimaux : tous les
-# tools importés sont exposés au LLM (quelle que soit la consigne), un
-# interprète ne doit donc jamais pouvoir appeler vols/cartes/tablette/assistance.
-if config.ROBOT_MODE == "daneel":
-    import tools.web_search        # noqa: F401 — recherche_web
-    import tools.gesture_tool      # noqa: F401 — executer_geste / relacher_bras
-    import tools.datetime_tool     # noqa: F401 — date_heure_actuelle
-else:
-    import tools.web_search        # noqa: F401
-    import tools.database          # noqa: F401
-    import tools.gesture_tool      # noqa: F401
-    import tools.airlabs_tools     # noqa: F401
-    import tools.transport_tools   # noqa: F401
-    import tools.googlemaps_tools  # noqa: F401
-    import tools.face_id_tool      # noqa: F401
-    import tools.shake_hand_tool
-    import tools.vision_tool       # noqa: F401
-    import tools.rps_tool          # noqa: F401
-    import tools.spotify_tool      # noqa: F401 — spotify_jouer/en_cours/controle/volume
-    import tools.jingle_tool       # noqa: F401 — musique_agence_jouer (dossier musique/jingles)
-    import tools.screenshot_tool   # noqa: F401
-    import tools.calendar_tool     # noqa: F401
-    import tools.qr_tool           # noqa: F401
-    import tools.hotel_tools       # noqa: F401 — chercher_hotel (géocodage OSM + webhook n8n)
-    import tools.tablet_tools      # noqa: F401 — proposer_choix / afficher_texte_ecran / afficher_qr_ecran / afficher_plan_ecran
-    import tools.assistance_tool   # noqa: F401 — appeler_assistance (alerte n8n + salon Jitsi + sourdine IA)
-    import tools.body_state_tool   # noqa: F401 — etat_de_mon_corps (proprioception : rt/lowstate)
-    import tools.visitor_notify_tool  # noqa: F401 — signaler_visiteur (SMS à Samy)
-    import tools.interimaire_tool  # noqa: F401 — chercher_interimaire (fiche d'un inscrit, lecture seule)
-    import tools.face_enroll_tool  # noqa: F401 — enregistrer_visage (photo d'un inconnu, avec accord)
+# Ceux qu'un personnage ne doit pas voir sont retirés par config.DISABLED_TOOLS.
+import tools.web_search        # noqa: F401
+import tools.database          # noqa: F401
+import tools.gesture_tool      # noqa: F401
+import tools.airlabs_tools     # noqa: F401
+import tools.transport_tools   # noqa: F401
+import tools.googlemaps_tools  # noqa: F401
+import tools.face_id_tool      # noqa: F401
+import tools.shake_hand_tool
+import tools.vision_tool       # noqa: F401
+import tools.rps_tool          # noqa: F401
+import tools.spotify_tool      # noqa: F401 — spotify_jouer/en_cours/controle/volume
+import tools.jingle_tool       # noqa: F401 — musique_agence_jouer (dossier musique/jingles)
+import tools.screenshot_tool   # noqa: F401
+import tools.calendar_tool     # noqa: F401
+import tools.qr_tool           # noqa: F401
+import tools.hotel_tools       # noqa: F401 — chercher_hotel (géocodage OSM + webhook n8n)
+import tools.tablet_tools      # noqa: F401 — proposer_choix / afficher_texte_ecran / afficher_qr_ecran / afficher_plan_ecran
+import tools.assistance_tool   # noqa: F401 — appeler_assistance (alerte n8n + salon Jitsi + sourdine IA)
+import tools.body_state_tool   # noqa: F401 — etat_de_mon_corps (proprioception : rt/lowstate)
+import tools.visitor_notify_tool  # noqa: F401 — signaler_visiteur (SMS à Samy)
+import tools.interimaire_tool  # noqa: F401 — chercher_interimaire (fiche d'un inscrit, lecture seule)
+import tools.face_enroll_tool  # noqa: F401 — enregistrer_visage (photo d'un inconnu, avec accord)
 from tools.screenshot_tool import SCREENSHOT_DIR
 from agent.text_input import input_queue as _text_input_queue
 
@@ -117,7 +93,6 @@ from agent.events import (send_audio_loop, receive_events_loop, face_greeting_lo
                           fall_alert_loop, fire_alert_loop,
                           battery_alert_loop)
 # Réaction verbale pendant la poignée de main capteur-pilotée (tool serrer_main).
-# S'auto-désactive si shake_hand_tool n'est pas chargé (mode daneel).
 from agent.shake_hand_loop import shake_hand_event_loop
 
 
@@ -273,35 +248,9 @@ async def _gesture_cmd_loop() -> None:
 
 def _alert_loops(ws) -> list:
     """Boucles d'alerte chute/feu, seulement si le module est activé dans
-    config.py (et jamais en daneel, où la vision n'est pas lancée)."""
-    if config.ROBOT_MODE == "daneel":
-        return []
+    config.py."""
     return ([fall_alert_loop(ws)] if config.FALL_DETECTION else []) + \
            ([fire_alert_loop(ws)] if config.FIRE_DETECTION else [])
-
-
-_daneel_intro_done = False
-
-
-async def _daneel_intro(ws):
-    """Daneel se présente en FRANÇAIS puis en CHINOIS (une seule fois par
-    processus) avant de commencer à traduire l'échange."""
-    intro = (
-        "Présente-toi comme Daneel Olivaw, droïde de protocole et interprète de conférence "
-        "français⇄chinois. Commence par te présenter en FRANÇAIS (2 phrases max, courtois et "
-        "solennel), puis répète la MÊME présentation en CHINOIS (2 phrases max). "
-        "Termine en précisant, dans les deux langues, que tu traduiras chaque phrase."
-    )
-    await ws.send(json.dumps({
-        'type': 'conversation.item.create',
-        'item': {'type': 'message', 'role': 'user',
-                 'content': [{'type': 'input_text',
-                              'text': "[SYSTÈME — instruction interne, n'y réponds pas] Présente-toi."}]}
-    }))
-    await ws.send(json.dumps({
-        'type': 'response.create',
-        'response': {'instructions': intro},
-    }))
 
 
 async def run():
@@ -314,9 +263,6 @@ async def run():
     # session propre. Les photos de feu/chute sont conservées PENDANT la session
     # (preuve + pièce jointe email), les QR/cartes/notes de la tablette le temps
     # que le visiteur les scanne ; tout est effacé au démarrage suivant.
-    # On lit tablet_tools depuis sys.modules plutôt que de l'importer : un import
-    # ici ENREGISTRERAIT ses 8 tools dans le registry, y compris en mode daneel
-    # qui les exclut volontairement de sa liste d'imports.
     _dossiers_a_vider = [SCREENSHOT_DIR]
     _tablet_tools = sys.modules.get("tools.tablet_tools")
     if _tablet_tools is not None:
@@ -338,9 +284,7 @@ async def run():
     led.init(get_audio_client())   
     led.idle()
     spotify_player.start()
-    if not config.TRANSLATE_MODE and config.INSPIRE_HANDS:
-        # Interprète (daneel) : pas de mouvement idle des doigts — le bruit des
-        # moteurs de mains se capte sur le micro du robot pendant la visio.
+    if config.INSPIRE_HANDS:
         # Mains démontées (config.INSPIRE_HANDS = False) : rien à animer, et
         # chaque tentative Modbus finissait en « Connection … failed: timed out ».
         threading.Thread(target=hand_idle.start, daemon=True).start()
@@ -356,32 +300,26 @@ async def run():
     # de l'agent ne les coupe JAMAIS (pas de coupure caméra à chaque hoquet
     # réseau). Créées une seule fois pour toute la session.
     infra = []
-    if config.ROBOT_MODE == "daneel":
-        # Interprète : la vision/face_id ne sert à rien (pas de tools vision,
-        # salutation proactive désactivée) et le flux MJPEG occuperait le port
-        # 8080 — éventuellement déjà pris par un autre serveur. On les saute.
-        print('[G1] Mode daneel : vision/face_id non lancés (inutiles pour l\'interprète).')
-    else:
-        # face_id + RealSense NE tournent PLUS ici : les deux caméras ont été
-        # déplacées sur la Jetson Thor (192.168.123.166) pour son GPU CUDA réel
-        # (onnxruntime générique de cet Orin NX est CPU-only). Elles tournent
-        # là-bas en services systemd --user persistants (Restart=always) et
-        # POST leurs résultats vers vision_server via /push_face_state,
-        # /push_ugreen_frame, /push_realsense — voir vision/vision_server.py.
-        # On les (re)démarre ici pour un état propre à chaque session, en plus
-        # de leur persistance systemd déjà autonome côté Thor.
-        thor_remote.ensure_thor_vision_running()
-        infra += [
-            asyncio.ensure_future(_supervise(VISION_SRV_SCRIPT, "vision_server", PYTHON38)),
-        ]
-        # Chute / feu : activés par config.FALL_DETECTION / config.FIRE_DETECTION
-        # (sous-processus ici + boucle d'alerte dans le gather plus bas).
-        if config.FALL_DETECTION:
-            infra.append(asyncio.ensure_future(_supervise(
-                VISION_FALL_SCRIPT, "fall_detection", PYTHON38, ["-c", VISION_FALL_CONFIG])))
-        if config.FIRE_DETECTION:
-            infra.append(asyncio.ensure_future(_supervise(
-                VISION_FIRE_SCRIPT, "fire_detection", PYTHON38, ["-c", VISION_FIRE_CONFIG])))
+    # face_id + RealSense NE tournent PLUS ici : les deux caméras ont été
+    # déplacées sur la Jetson Thor (192.168.123.166) pour son GPU CUDA réel
+    # (onnxruntime générique de cet Orin NX est CPU-only). Elles tournent
+    # là-bas en services systemd --user persistants (Restart=always) et
+    # POST leurs résultats vers vision_server via /push_face_state,
+    # /push_ugreen_frame, /push_realsense — voir vision/vision_server.py.
+    # On les (re)démarre ici pour un état propre à chaque session, en plus
+    # de leur persistance systemd déjà autonome côté Thor.
+    thor_remote.ensure_thor_vision_running()
+    infra += [
+        asyncio.ensure_future(_supervise(VISION_SRV_SCRIPT, "vision_server", PYTHON38)),
+    ]
+    # Chute / feu : activés par config.FALL_DETECTION / config.FIRE_DETECTION
+    # (sous-processus ici + boucle d'alerte dans le gather plus bas).
+    if config.FALL_DETECTION:
+        infra.append(asyncio.ensure_future(_supervise(
+            VISION_FALL_SCRIPT, "fall_detection", PYTHON38, ["-c", VISION_FALL_CONFIG])))
+    if config.FIRE_DETECTION:
+        infra.append(asyncio.ensure_future(_supervise(
+            VISION_FIRE_SCRIPT, "fire_detection", PYTHON38, ["-c", VISION_FIRE_CONFIG])))
     infra += [
         asyncio.ensure_future(_gesture_cmd_loop()),
     ]
@@ -404,11 +342,6 @@ async def run():
                 ws = await connect()
                 _vprint('[G1] Connecté à OpenAI — agent actif.')
                 backoff = 2   # remise à zéro après une connexion réussie
-                global _daneel_intro_done
-                if config.ROBOT_MODE == "daneel" and config.TRANSLATE_MODE and not _daneel_intro_done:
-                    _daneel_intro_done = True
-                    _vprint('[G1] Daneel se présente (fr puis zh)...')
-                    await _daneel_intro(ws)
                 await asyncio.gather(
                     send_audio_loop(ws),
                     receive_events_loop(ws),

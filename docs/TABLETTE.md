@@ -135,7 +135,7 @@ de la tablette ne perd ni la conversation ni un appel en cours.
 
 | Route | Méthode | Rôle |
 |-------|---------|------|
-| `/` | GET | La page : `templates/iinterim.html` (mode iinterim), `templates/cdg.html` (mode cdg) ou `templates/daneel.html` (mode daneel) |
+| `/` | GET | La page : `templates/iinterim.html` (mode iinterim) ou `templates/cdg.html` (mode cdg) |
 | `/events` | GET | Le flux SSE |
 | `/ping` | GET | Sonde de vie — sert à détecter un `main.py` mort |
 | `/respond` | POST | Tap sur un bouton → injecté dans la conversation Realtime **comme si c'était dit au micro** (via `agent.text_input.input_queue`) |
@@ -155,7 +155,7 @@ de la tablette ne perd ni la conversation ni un appel en cours.
 
 ## 4. L'interface — `tablet_server/templates/iinterim.html` et `cdg.html`
 
-**Une page par projet (depuis le 2026-11-20).** `server.py` (`_page_for_mode`) sert `iinterim.html` en mode iinterim (agence : charte i-interim.com anthracite et corail, français seul, boutons Rendez-vous / Déjà inscrit / Recherche de mission / Mon badge, « conseiller ») et `cdg.html` en mode cdg (aéroport : « Charly », bleu nuit et jaune, sélecteur de langues, boutons Mon vol / Hôtels / Itinéraire / Information, « agent de l'aéroport », terminal lu dans `config.CDG_TERMINAL`). Le mode daneel (interprète) a sa propre page minimale, `daneel.html` : sous-titres (phrase dite + traduction) et état du robot, rien d'autre. Les deux pages iinterim et cdg partagent le même code JS : **une correction de fonctionnement (appel, SSE, reset…) est à reporter dans les deux**. Les textes, couleurs et boutons, eux, évoluent séparément. Les mentions de `index.html` ci-dessous valent pour les deux fichiers.
+**Une page par projet (depuis le 2026-11-20).** `server.py` (`_page_for_mode`) sert `iinterim.html` en mode iinterim (agence : charte i-interim.com anthracite et corail, français seul, boutons Rendez-vous / Déjà inscrit / Recherche de mission / Mon badge, « conseiller ») et `cdg.html` en mode cdg (aéroport : « Charly », bleu nuit et jaune, sélecteur de langues, boutons Mon vol / Hôtels / Itinéraire / Information, « agent de l'aéroport », terminal lu dans `config.CDG_TERMINAL`). Les deux pages iinterim et cdg partagent le même code JS : **une correction de fonctionnement (appel, SSE, reset…) est à reporter dans les deux**. Les textes, couleurs et boutons, eux, évoluent séparément. Les mentions de `index.html` ci-dessous valent pour les deux fichiers.
 
 Un seul fichier (~1240 lignes) : HTML + CSS + JS, sans build ni dépendance externe.
 Repères par commentaire de section (`// ── … ──`).
@@ -351,7 +351,7 @@ En attendant : Bluetooth (référence) et USB (secours).
 | Chemin | Rôle |
 |--------|------|
 | `tablet_server/server.py` | Serveur FastAPI + SSE, toutes les routes et `push_*` |
-| `tablet_server/templates/iinterim.html`, `cdg.html`, `daneel.html` | Toute l'interface (HTML+CSS+JS), une page par mode |
+| `tablet_server/templates/iinterim.html`, `cdg.html` | Toute l'interface (HTML+CSS+JS), une page par mode |
 | `tablet_server/static/{qrcodes,plans}/` | Fichiers générés par les tools — **vidés au démarrage de `main.py`** |
 | `tablet_server/analytics_events.jsonl` | Journal télémétrie anonyme |
 | `tools/tablet_tools.py` | Les 6 tools d'écran |

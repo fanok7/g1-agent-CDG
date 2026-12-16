@@ -44,8 +44,6 @@ _VERBOSE_LOGS = os.environ.get('G1_VERBOSE_LOGS', '0') == '1'
 def _vprint(*args, **kwargs):
     if _VERBOSE_LOGS:
         print(*args, **kwargs)
-# Mode interprète (Daneel) : chaque phrase fr/zh est traduite dans l'autre langue.
-TRANSLATE_MODE = _config.TRANSLATE_MODE
 
 # Chemins IPC : définis une seule fois dans ipc.py (contrat entre processus).
 # Alias locaux pour garder la lecture du fichier inchangée.
@@ -200,53 +198,12 @@ _TOOL_INSTRUCTIONS = {
 from agent.text_analysis import (  # noqa: E402
     _extract_named_choices, _asks_transport, _asks_body_state,
     _proposes_assistance, _looks_fallback, _detect_lang, _LANG_NAMES,
-    _translation_target, _in_wrong_lang,
 )
 
 
-async def _interpreter_response(ws, text):
-    """Déclenche une réponse interprète pour un texte donné (voix ou clavier) :
-    response.create AVEC l'instruction de traduction (éphémère, PAS injectée dans
-    l'historique — une injection en français polluerait le contexte et ferait
-    répondre le modèle en français). Sans cette instruction (create_response=False),
-    le modèle "mini" répondrait dans la langue d'entrée au lieu de traduire.
-    Autre langue (ex. anglais) → réponse normale dans sa langue."""
-    lang = _detect_lang(text)
-    tgt = _translation_target(lang)
-    if tgt:
-        globals()['_last_detected_lang'] = lang
-        globals()['_turn_src'] = lang
-        globals()['_turn_tgt'] = tgt
-        globals()['_turn_retried'] = 0
-        nom_src = _LANG_NAMES.get(lang, lang)
-        nom_tgt = _LANG_NAMES.get(tgt, tgt)
-        await ws.send(json.dumps({
-            'type': 'response.create',
-            'response': {'instructions':
-                f"INTERPRÈTE — l'interlocuteur vient de parler en {nom_src}. "
-                f"Traduis son message en {nom_tgt} UNIQUEMENT : la traduction seule, "
-                f"fidèle et complète, sans commentaire, sans question, et JAMAIS en {nom_src}."},
-        }))
-    elif lang and lang not in ('fr', 'zh'):
-        # Autre langue (anglais…) : le modèle traduisait quand même en chinois
-        # (essai du 2026-11-18) malgré le prompt — on lui dit explicitement de
-        # répondre normalement dans cette langue.
-        nom = _LANG_NAMES.get(lang, lang)
-        await ws.send(json.dumps({
-            'type': 'response.create',
-            'response': {'instructions':
-                f"L'interlocuteur parle {nom} (ni français ni chinois) : NE TRADUIS PAS. "
-                f"Réponds-lui normalement, courtoisement, en {nom}."},
-        }))
-    else:
-        await ws.send(json.dumps({'type': 'response.create'}))
-
-
 _last_detected_lang = None   # pour n'injecter l'instruction qu'au CHANGEMENT de langue
-_turn_src = None             # interprète : langue d'entrée du tour courant
-_turn_tgt = None             # interprète : langue cible du tour courant (garde-fou)
-_turn_retried = 0            # nombre de regénérations du tour (max 1), interprète ET mode normal
-_turn_user_lang = None       # langue détectée du tour courant (garde-fou hors interprète)
+_turn_retried = 0            # nombre de regénérations du tour (max 1)
+_turn_user_lang = None       # langue détectée du tour courant (garde-fou de langue)
 _last_user_text = ""         # dernière phrase du visiteur → motif de l'écran d'assistance
 _assist_confirm_shown = False  # évite de réafficher l'écran d'assistance en boucle
 _q_start = None              # horodatage de la question en cours (mesure de latence)
@@ -799,9 +756,6 @@ async def receive_events_loop(ws):
                 # « D'accord. », « OK. » jamais dits) : on annule la réponse
                 # lancée automatiquement et on retire l'énoncé de la conversation.
                 print(f'[MICRO] Ignoré (transcription fantôme) : {transcript!r}')
-                if TRANSLATE_MODE:   # ailleurs aucune réponse n'est lancée avant la transcription
-                    globals()['_drop_resp'] = True
-                    await ws.send(json.dumps({'type': 'response.cancel'}))
                 if e.get('item_id'):
                     await ws.send(json.dumps({'type': 'conversation.item.delete',
                                               'item_id': e['item_id']}))
@@ -837,8 +791,8 @@ async def receive_events_loop(ws):
                 # sont déjà là (plus besoin d'annuler/relancer).
                 await _maybe_wake_dormant_tools(ws, transcript)
             if transcript:
-                globals()['_body_state_turn'] = not TRANSLATE_MODE and _asks_body_state(transcript)
-            if transcript and not TRANSLATE_MODE and _ASKS_KNOWN.search(transcript):
+                globals()['_body_state_turn'] = _asks_body_state(transcript)
+            if transcript and _ASKS_KNOWN.search(transcript):
                 # « Tu me connais ? » : le modèle répondait « non » de mémoire alors
                 # que la personne était reconnue — il doit regarder.
                 await _inject_user_message(ws, (
@@ -846,7 +800,7 @@ async def receive_events_loop(ws):
                     "reconnais la personne : appelle d'abord identifier_personne et réponds "
                     "d'après son résultat, jamais de mémoire. Reconnue → dis son prénom (et ne "
                     "propose rien) ; inconnue → dis-le, et une fois son nom connu propose de la reconnaître à sa prochaine visite."), respond=False)
-            if transcript and not TRANSLATE_MODE and _asks_body_state(transcript):
+            if transcript and _asks_body_state(transcript):
                 # Le modèle répond souvent "tout va bien" de mémoire sans vérifier
                 # ses capteurs — on le force à appeler etat_de_mon_corps.
                 await ws.send(json.dumps({
@@ -869,7 +823,7 @@ async def receive_events_loop(ws):
                 globals()['_turn_retried'] = 0
                 if _lang:
                     globals()['_turn_user_lang'] = _lang
-                if _lang and not TRANSLATE_MODE and _config.ROBOT_MODE != "iinterim":
+                if _lang and _config.ROBOT_MODE != "iinterim":
                     # Accueil classique : l'interface suit la langue parlée
                     # (pas en I-Interim, qui reste toujours en français).
                     push_lang_user(_lang)
@@ -890,14 +844,7 @@ async def receive_events_loop(ws):
                 if not responding:   # pas d'overlay "Réflexion" si le robot parle déjà
                     push_status("reflechit")
 
-            # ── INTERPRÈTE (daneel) : déclenchement manuel de la réponse ──────
-            # create_response=False (session.py) : c'est NOUS qui envoyons
-            # response.create, une fois la transcription arrivée, avec l'instruction
-            # de traduction. Sans ça, le modèle "mini" répondrait dans la langue
-            # d'entrée. L'interface tablette reste en français (équipe locale).
-            if TRANSLATE_MODE and transcript:
-                await _interpreter_response(ws, transcript)
-            elif transcript and (_resp_active or _calls or _results or _queued):
+            if transcript and (_resp_active or _calls or _results or _queued):
                 # Une réponse ou un tool est en cours : la phrase est ajoutée à la
                 # conversation sans response.create (sinon « conversation_already_has_
                 # active_response ») — la prochaine réponse (après le tool) la verra.
@@ -920,9 +867,9 @@ async def receive_events_loop(ws):
         elif t == 'response.output_audio.delta':
             _delta = base64.b64decode(e['delta'])
             audio_buf.extend(_delta)
-            # Lecture en flux sur l'Anker (hors interprète, qui peut regénérer, et
-            # hors appel/réponse à jeter) : le robot parle dès le 1er morceau.
-            if (not TRANSLATE_MODE and not _drop_resp and usb_available()
+            # Lecture en flux sur l'Anker (hors appel/réponse à jeter) : le robot
+            # parle dès le 1er morceau.
+            if (not _drop_resp and usb_available()
                     and not os.path.exists(_AI_PAUSED_FLAG)):
                 stream_voice(_delta)
                 streamed = True
@@ -938,40 +885,14 @@ async def receive_events_loop(ws):
 
         elif t == 'response.output_audio_transcript.delta':
             text_buf += e.get('delta', '')
-            # ── Garde-fou de langue (interprète daneel) ──
-            # Le modèle "mini" sort parfois du rôle et répond dans la langue
-            # d'entrée (ex. français → français). On le détecte dès que le
-            # transcript de sortie est dans la mauvaise langue, on annule la
-            # réponse et on régénère avec une instruction plus dure (1 retry
-            # max par tour). Détection robuste via _detect_lang (idéogrammes).
-            if TRANSLATE_MODE and _turn_tgt and _turn_retried == 0 \
-                    and len(text_buf.strip()) >= 3 and _in_wrong_lang(text_buf, _turn_tgt):
-                globals()['_turn_retried'] = 1
-                _nom_src = _LANG_NAMES.get(_turn_src or 'fr', 'fr')
-                _nom_tgt = _LANG_NAMES.get(_turn_tgt, _turn_tgt)
-                print(f'[G1] Réponse en langue source ({_nom_src}) — regénération ({_nom_tgt}).')
-                responding = False
-                _set_responding(False)
-                audio_buf.clear()
-                text_buf = ''
-                await ws.send(json.dumps({'type': 'response.cancel'}))
-                await ws.send(json.dumps({
-                    'type': 'response.create',
-                    'response': {'instructions':
-                        f"ERREUR DE LANGUE DÉTECTÉE — tu as commencé à répondre en {_nom_src} "
-                        f"au lieu de {_nom_tgt}. Recommence : traduis UNIQUEMENT en {_nom_tgt}, "
-                        f"fidèle et complet, sans préambule, sans commentaire, sans question. "
-                        f"Ne commence JAMAIS en {_nom_src}."},
-                }))
-
-            # ── Même garde-fou, hors mode interprète ──
+            # ── Garde-fou de langue ──
             # Le modèle "mini" dévie parfois spontanément de langue (ex. répond
             # en espagnol à une question en français) sans que la détection
             # d'entrée n'ait pu le prévoir. On compare la langue du texte en
             # cours de génération à celle du tour utilisateur ; en cas de
             # désaccord net, on annule et on régénère avec une instruction
-            # dure (1 retry max par tour, comme l'interprète).
-            elif not TRANSLATE_MODE and _config.ROBOT_MODE != "iinterim" \
+            # dure (1 retry max par tour).
+            if _config.ROBOT_MODE != "iinterim" \
                     and _turn_user_lang and _turn_retried == 0 \
                     and len(text_buf.strip()) >= 15:
                 # (I-Interim parle toujours français : pas de bascule de langue.)
@@ -1018,11 +939,10 @@ async def receive_events_loop(ws):
             if audio_buf:
                 print(f'[G1] {text_buf}')
                 _visitors.log('robot', text_buf)
-                if not TRANSLATE_MODE:
-                    try:
-                        await update_transcription_context(ws, text_buf.strip())
-                    except Exception as _ex:
-                        _vprint(f'[AGENT] Contexte transcripteur non mis à jour : {_ex}')
+                try:
+                    await update_transcription_context(ws, text_buf.strip())
+                except Exception as _ex:
+                    _vprint(f'[AGENT] Contexte transcripteur non mis à jour : {_ex}')
                 _low = text_buf.lower()
                 if 'infirmier' in _low and ('sûreté' in _low or 'surete' in _low):
                     globals()['_filieres_asked_at'] = time.time()
@@ -1053,13 +973,8 @@ async def receive_events_loop(ws):
                     globals()['_q_start'] = None
                 if text_buf and _TABLET_AVAILABLE:
                     push_chat("assistant", text_buf)
-                    # Réflexes du mode accueil (assistance / boutons / gestes) —
-                    # inutiles et parasites pour un interprète : désactivés en
-                    # mode traduction (daneel). Les sous-titres (push_chat) eux
-                    # restent actifs : phrase originale + traduction à l'écran.
-                    if TRANSLATE_MODE:
-                        push_choices([])
-                    elif _body_state_turn:
+                    # Réflexes du mode accueil (assistance / boutons / gestes).
+                    if _body_state_turn:
                         # Question sur l'état physique du robot (panne CAN, moteurs,
                         # températures…) : jamais de proposition d'assistance humaine
                         # réflexe ici, même si le robot mentionne "technicien"/
@@ -1099,8 +1014,7 @@ async def receive_events_loop(ws):
                             # efface les boutons d'un tour précédent pour qu'ils
                             # ne traînent/réapparaissent pas au rechargement.
                             push_choices([])
-                if not TRANSLATE_MODE:
-                    _maybe_reflex_gesture(text_buf)   # salut/applaudissements auto par le code
+                _maybe_reflex_gesture(text_buf)   # salut/applaudissements auto par le code
                 if rps_go_pending:
                     dur = len(audio_buf) / 2 / 24000.0
                     threading.Timer(max(0.0, dur - _RPS_GO_LEAD),
@@ -1132,7 +1046,6 @@ async def receive_events_loop(ws):
         elif t == 'response.done':
             globals()['_drop_resp'] = False
             globals()['_resp_active'] = False
-            globals()['_turn_tgt'] = None   # garde-fou interprète : tour terminé
             # _turn_retried n'est PAS remis à 0 ici : sinon une réponse régénérée
             # encore dans la mauvaise langue redéclenche le garde-fou indéfiniment
             # (boucle observée en pratique, sans nouvelle parole utilisateur). Le
@@ -1339,11 +1252,7 @@ async def text_input_loop(ws):
         # voix — sinon « mets du Daft Punk » tapé ne trouvait jamais Spotify. Ici
         # la réponse n'est pas encore créée : pas besoin d'annuler/relancer.
         await _maybe_wake_dormant_tools(ws, text)
-        # Interprète : même déclenchement que pour la voix (traduction fr↔zh).
-        await _inject_user_message(ws, text + ('' if TRANSLATE_MODE else _turn_reminders()),
-                                   respond=not TRANSLATE_MODE)
-        if TRANSLATE_MODE:
-            await _interpreter_response(ws, text)
+        await _inject_user_message(ws, text + _turn_reminders())
 
 
 async def fall_alert_loop(ws):
@@ -1634,11 +1543,6 @@ async def face_greeting_loop(ws):
     UNKNOWN_FORGET_SEC    = _config.GREET_MEMORY_S  # durée avant de resaluer quelqu'un
     CONFIRM_FRAMES        = 3      # frames consécutives avant de saluer
     INCONNU_COOLDOWN      = 25.0  # cooldown post-conversation uniquement
-
-    if TRANSLATE_MODE:
-        # Interprète (daneel) : pas de salutation proactive pendant la visio —
-        # un "Bonjour Jean !" en pleine traduction couperait l'échange.
-        return
 
     for _ in range(30):
         if os.path.exists(_FACE_STATE_FILE):

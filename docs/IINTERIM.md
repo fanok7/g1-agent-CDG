@@ -176,12 +176,12 @@ dirait (« J'ai un rendez-vous », « Je suis déjà inscrit chez vous », « Je
 travail », « C'est pour mon badge »), niveau de batterie, bouton « Appeler un
 conseiller ». Détails : [TABLETTE.md](TABLETTE.md), [ASSISTANCE.md](ASSISTANCE.md).
 
-## Différences avec les autres modes
+## Différences avec le mode CDG
 
-| | `iinterim` | `cdg` (« Charly ») | `daneel` |
-|---|---|---|---|
-| Rôle | Accueil agence, triage candidats | Accueil passagers Terminal 2F | Interprète fr ⇄ zh |
-| Langue | Toujours français | Langue du passager | Traduit dans l'autre langue |
-| Page tablette | `iinterim.html` | `cdg.html` (sélecteur de langues) | `daneel.html` (sous-titres seuls) |
-| Tools | voir ci-dessus (groupes endormis) | vols, cartes, hôtels dans le prompt | aucun |
-| Salutation proactive | oui | oui | non |
+| | `iinterim` | `cdg` (« Charly ») |
+|---|---|---|
+| Rôle | Accueil agence, triage candidats | Accueil passagers Terminal 2F |
+| Langue | Toujours français | Langue du passager |
+| Page tablette | `iinterim.html` | `cdg.html` (sélecteur de langues) |
+| Tools | voir ci-dessus (groupes endormis) | vols, cartes, hôtels dans le prompt |
+| Salutation proactive | oui | oui |

@@ -49,9 +49,6 @@ cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim
 | --- | --- |
 | `--mode iinterim` | accueil de l'agence (**défaut** : `DEFAULT_MODE` dans `config.py`) |
 | `--mode cdg` | « Charly », accueil des passagers du Terminal 2F de CDG |
-| `--mode daneel` | interprète français ⇄ chinois (traduction activée d'office) |
-| `--no-translate` | garde le personnage daneel sans traduire |
-| `--translate` | force la traduction sur un autre mode (diagnostic) |
 
 Les options inconnues sont ignorées. **Arrêt** : `Ctrl+C`. Un `main.py` fantôme tient le
 port 8000 : `pkill -f g1_agent_interim/main.py`.

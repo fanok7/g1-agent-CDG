@@ -16,7 +16,7 @@ vision_state.json — plus de thread YOLO local (_yolo_ugreen_loop retiré).
 
 IPC fichiers :
   /tmp/latest_ugreen.jpg    → frame UGREEN écrite par /push_ugreen_frame (POST distant depuis la Thor)
-  /tmp/latest_realsense.jpg → frame RealSense écrite par /push_realsense (POST distant depuis la Thor, mode cdg/daneel uniquement)
+  /tmp/latest_realsense.jpg → frame RealSense écrite par /push_realsense (POST distant depuis la Thor, mode cdg uniquement)
   /tmp/face_id_state.json   → état visages écrit par /push_ugreen_state (POST distant depuis la Thor)
   /tmp/vision_state.json    → {"objects":[{label,conf,x,y,cam}], "ts":…}
   /tmp/vision_pause         → RPS game : stoppe la capture RealSense

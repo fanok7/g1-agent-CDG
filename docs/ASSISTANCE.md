@@ -6,7 +6,7 @@ bagage perdu, ou simplement « je veux parler à quelqu'un ».
 
 > **Mis à jour le 2026-11-20 : libellés par mode.** Depuis la séparation des pages
 > tablette, l'humain s'appelle **« conseiller »** en i-intérim (`iinterim.html`) et
-> **« agent »** de l'aéroport en CDG (`cdg.html`) ; Daneel n'a pas d'assistance.
+> **« agent »** de l'aéroport en CDG (`cdg.html`).
 >
 > | Écran | i-intérim | CDG |
 > |---|---|---|

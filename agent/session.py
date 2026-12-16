@@ -1,6 +1,6 @@
 import json
 import websockets
-from config import (REALTIME_URL, OPENAI_API_KEY, VOICE, SYSTEM_PROMPT, TRANSLATE_MODE,
+from config import (REALTIME_URL, OPENAI_API_KEY, VOICE, SYSTEM_PROMPT,
                     ROBOT_MODE, DORMANT_GROUPS_IINTERIM, DISABLED_TOOLS)
 from tools.registry import get_schemas
 from tools.datetime_tool import date_heure_fr
@@ -35,13 +35,11 @@ def build_instructions() -> str:
     _now   = __import__("datetime").datetime.now(_paris)
     _demain = _now + timedelta(days=1)
     _apres  = _now + timedelta(days=2)
-    # Consignes de tools seulement si le modèle a ces tools (pas en interprète,
-    # pas l'agenda de Samy en CDG) : sinon on lui parle d'outils qu'il n'a pas.
-    consignes = ""
-    if not TRANSLATE_MODE:
-        consignes += "Pour l'heure exacte EN COURS DE CONVERSATION, appelle le tool date_heure_actuelle.\n"
-        if "agenda_du_jour" not in _DISABLED:
-            consignes += "Pour l'agenda d'un jour précis, passe le paramètre date au format YYYY-MM-DD à agenda_du_jour.\n"
+    # Consigne d'agenda seulement si le modèle a ce tool (pas l'agenda de Samy
+    # en CDG) : sinon on lui parle d'un outil qu'il n'a pas.
+    consignes = "Pour l'heure exacte EN COURS DE CONVERSATION, appelle le tool date_heure_actuelle.\n"
+    if "agenda_du_jour" not in _DISABLED:
+        consignes += "Pour l'agenda d'un jour précis, passe le paramètre date au format YYYY-MM-DD à agenda_du_jour.\n"
     return (
         f"CONTEXTE TEMPOREL (heure de Paris au démarrage) :\n"
         f"  Aujourd'hui  : {date_heure_fr()}  — date ISO : {_now.strftime('%Y-%m-%d')}\n"
@@ -52,7 +50,7 @@ def build_instructions() -> str:
 
 
 # Indice du transcripteur. Le mode iinterim force le français (visiteurs
-# francophones) ; CDG/Daneel détectent la langue. Le prompt donne le vocabulaire
+# francophones) ; CDG détecte la langue. Le prompt donne le vocabulaire
 # de l'agence et, après chaque réponse du robot, sa dernière phrase : sans ce
 # contexte, un bout de son peu clair devenait un mot au hasard (« Mexicain »,
 # « tourelle » pour « tour Eiffel » — essai du 2026-11-19 ; transcrit d'un bloc,
@@ -107,7 +105,7 @@ async def connect():
     active_schemas = [s for s in schemas
                       if s['name'] not in dormant and s['name'] not in _DISABLED]
     _active_tool_names = {s['name'] for s in active_schemas}
-    tools = [] if TRANSLATE_MODE else active_schemas
+    tools = active_schemas
     await ws.send(json.dumps({
         'type': 'session.update',
         'session': {
@@ -129,11 +127,7 @@ async def connect():
                         # réécouter — pas de barge-in (coupure par un bruit ambiant
                         # ou une reprise de parole pendant que le robot répond).
                         'interrupt_response': False,
-                        # En mode interprète (daneel), la réponse n'est PAS auto :
-                        # events.py injecte l'instruction de traduction puis envoie
-                        # response.create lui-même. Sinon la réponse part avant
-                        # l'instruction et le modèle répond dans la mauvaise langue.
-                        # False partout depuis le 2026-11-18 : events.py lance la
+                        # False depuis le 2026-11-18 : events.py lance la
                         # réponse sur la TRANSCRIPTION (texte fiable), pas sur l'audio.
                         'create_response': False,
                         # 'high' : testé et abandonné le 2026-09-24 (coupe trop tôt, dégrade la

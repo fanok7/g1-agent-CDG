@@ -1,15 +1,13 @@
 """agent/text_analysis.py — Analyse de texte SANS état, utilisée par les
 réflexes de agent/events.py : choix nommés (« X ou Y ? »), demande de transport, question
-sur le corps du robot, proposition d'assistance, réponse de repli, détection et
-garde-fou de langue.
+sur le corps du robot, proposition d'assistance, réponse de repli, détection de
+langue.
 
 Sorti de events.py le 2026-11-18 : fonctions pures (aucune variable de la boucle
 de conversation), donc lisibles et testables isolément.
 """
 
 import re
-
-from config import TRANSLATE_MODE
 
 
 # Verbes/tournures en tête de la partie GAUCHE d'un choix "X ou Y ?" — à
@@ -199,35 +197,3 @@ def _detect_lang(text):
 # Nom lisible de la langue, pour l'instruction injectée au modèle.
 _LANG_NAMES = {'fr': 'français', 'en': 'anglais', 'es': 'espagnol', 'de': 'allemand',
                'it': 'italien', 'ar': 'arabe', 'zh': 'chinois', 'ja': 'japonais'}
-
-
-def _translation_target(lang):
-    """Langue cible de l'interprète (mode daneel) : chinois→français,
-    français→chinois. Langue NON détectée → on suppose un locuteur francophone
-    → cible chinois (évite la réponse en français par défaut). Autre langue
-    (en/es/de...) → None (conversation normale, le modèle s'adapte)."""
-    if not TRANSLATE_MODE:
-        return None
-    if lang == 'zh':
-        return 'fr'
-    if lang in ('fr', None):
-        return 'zh'
-    return None
-
-
-def _in_wrong_lang(out_text, tgt):
-    """Garde-fou interprète : la réponse en cours est-elle dans la mauvaise
-    langue (celle d'entrée au lieu de la cible) ?
-    Robustesse : le chinois = idéogrammes. Cible=fr → tout idéogramme est un
-    échec. Cible=zh → aucun idéogramme = pas du chinois : échec dès qu'on a
-    assez de texte (ou qu'une vraie langue est détectée) — mais on attend
-    l'idéogramme si le début n'est qu'un nom de marque latin (« Monoprix 是的 »)."""
-    has_cjk = bool(re.search(r'[一-鿿]', out_text))
-    if tgt == 'fr':
-        return has_cjk
-    if not has_cjk:
-        olang = _detect_lang(out_text)
-        if olang not in (None, 'zh'):
-            return True
-        return len(out_text.strip()) >= 12
-    return False

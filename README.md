@@ -2,13 +2,12 @@
 
 Agent vocal d'accueil pour un robot humanoïde **Unitree G1 EDU**. Il écoute, répond à voix
 haute, fait des gestes, affiche des informations sur une tablette et peut appeler un
-humain. Trois personnages, choisis au lancement :
+humain. Deux personnages, choisis au lancement :
 
 | Mode | Personnage | Détails |
 | --- | --- | --- |
 | `iinterim` (**défaut**) | accueil de l'agence d'intérim I-Interim : rendez-vous, intérimaires inscrits, formations, badges, SMS au directeur | [docs/IINTERIM.md](docs/IINTERIM.md) |
 | `cdg` | « Charly », accueil des passagers du Terminal 2F de Paris-CDG : vols, transports, hôtels, multilingue | prompt `SYSTEM_PROMPT_CDG` dans `config.py` |
-| `daneel` | interprète français ⇄ chinois pour une visioconférence | prompt `SYSTEM_PROMPT_DANEEL` dans `config.py` |
 
 <p align="center"><img src="docs/schemas/schema_architecture.png" alt="Architecture : cloud OpenAI, Jetson Orin NX, Jetson Thor" width="760"/></p>
 
@@ -88,7 +87,7 @@ Tous les réglages sont en haut de `config.py` (section RÉGLAGES). Les secrets 
 ```bash
 conda deactivate   # si un env conda est actif : main.py veut le Python 3.8 système
 cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py            # iinterim
-cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py --mode cdg # ou cdg, daneel
+cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py --mode cdg # Charly (CDG)
 ```
 
 Le dossier de travail **doit** être `/home/unitree/unitree_sdk2_python` : le SDK y initialise

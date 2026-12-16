@@ -150,15 +150,12 @@ async def _on_startup():
 def _page_for_mode():
     """Une interface par projet : iinterim.html (agence i-intérim, français,
     rendez-vous/inscription/mission), cdg.html (aéroport CDG, « Charly »,
-    multilingue, vols/hôtels/itinéraires) et daneel.html (interprète fr ⇄ zh :
-    sous-titres seuls, page minimale). Import tardif : config.ROBOT_MODE peut
+    multilingue, vols/hôtels/itinéraires). Import tardif : config.ROBOT_MODE peut
     être fixé par main.py (--mode) après l'import de ce module."""
     import config
     mode = (getattr(config, "ROBOT_MODE", "iinterim") or "iinterim").lower()
     if mode == "iinterim":
         return "iinterim.html", {}
-    if mode == "daneel":
-        return "daneel.html", {}
     return "cdg.html", {"cdg_terminal": getattr(config, "CDG_TERMINAL", "2F")}
 
 

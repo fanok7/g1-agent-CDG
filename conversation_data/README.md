@@ -41,7 +41,7 @@ fin de chaque réponse parlée, dans **`turns_dataset.jsonl`** :
 ```
 `tool_calls` est la liste réelle des outils appelés par le modèle pendant ce
 tour (nom, arguments, statut ok/error) — permet de voir, pour une question
-donnée, si le bon outil a été appelé avec les bons arguments. `mode` distingue `iinterim`/`cdg`/`daneel`.
+donnée, si le bon outil a été appelé avec les bons arguments. `mode` distingue `iinterim`/`cdg` (`daneel` dans les journaux d'avant le 2026-12-16 : ce mode interprète a été supprimé).
 
 Mêmes précautions que `transcripts_archive.jsonl` ci-dessous (texte brut,
 gitignoré, jamais poussé) — voir § données sensibles.

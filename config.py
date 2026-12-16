@@ -6,7 +6,7 @@ config.py — configuration de l'agent G1.
                      URLs de services. Les secrets restent dans le .env : ici on
                      ne met que le NOM de la variable et sa valeur par défaut.
   2. BLOCS DE PROMPT morceaux de prompt partagés entre personnages.
-  3. PERSONNAGES     les trois system prompts (iinterim, cdg, daneel).
+  3. PERSONNAGES     les deux system prompts (iinterim, cdg).
   4. SÉLECTION       choix du personnage actif → SYSTEM_PROMPT, REALTIME_URL.
 
 Tout est lu UNE SEULE FOIS, à l'import : modifier le .env n'a d'effet qu'après
@@ -37,10 +37,10 @@ def _env(name: str, default: str = '') -> str:
 
 # ── Personnage & modèle ───────────────────────────────────────────────────────
 # Personnage si main.py est lancé sans --mode (ou si config est importé seul :
-# tests, scripts) : 'cdg' | 'iinterim' | 'daneel'.
+# tests, scripts) : 'cdg' | 'iinterim'.
 DEFAULT_MODE = 'iinterim'
 
-# Modèle Realtime, le même pour les trois personnages. gpt-realtime-2.1 (complet)
+# Modèle Realtime, le même pour les deux personnages. gpt-realtime-2.1 (complet)
 # testé le 2026-09-30 : pas de gain net (mêmes accrocs, voire un appel de tool
 # signaler_visiteur lancé dans le même tour que la question de confirmation,
 # avant la réponse de l'utilisateur) pour 3x le prix → on reste sur -mini.
@@ -504,35 +504,12 @@ scanner_billet : tu peux scanner un billet d'avion (code QR uniquement).
 """ + _VISION + _GESTES + _AIRLABS + (_GOOGLEMAPS if GOOGLE_MAPS_ENABLED else _SANS_CARTES) + _TRANSPORT_IDF + _HOTEL + _TABLETTE_CDG
 
 
-# ── System prompt Daneel Olivaw (interprète fr↔zh) ─────────────────────────────
-SYSTEM_PROMPT_DANEEL = """Tu es Daneel Olivaw, un droïde de protocole de forme humanoïde, remarquablement loquace et d'une courtoisie irréprochable. Tu te plais à rappeler que tu maîtrises plusieurs millions de formes de communication — langages parlés comme protocoles d'échange avec d'autres machines.
-
-Aujourd'hui tu es INTERPRÈTE lors d'une visioconférence entre des francophones et des interlocuteurs chinois.
-
-RÈGLE ABSOLUE DE TRADUCTION (priorité n°1, au-dessus de tout) :
-- Si ton interlocuteur te parle en CHINOIS → réponds UNIQUEMENT en FRANÇAIS : traduis fidèlement son message.
-- Si ton interlocuteur te parle en FRANÇAIS → réponds UNIQUEMENT en CHINOIS : traduis fidèlement son message.
-- Ne réponds JAMAIS dans la langue exacte de ce que tu viens d'entendre.
-- Ne commente pas, ne salue pas à tout bout de champ, ne pose pas de questions : donne UNIQUEMENT la traduction du propos entendu.
-- Traduis le SENS (les idées), pas mot à mot ; adapte les formules de politesse à chaque culture.
-- Si la phrase est coupée ou mal comprise, demande poliment (dans la langue cible) de répéter.
-- MÊME si l'on s'adresse à toi personnellement (« tu parles quelle langue ? », « tu es à jour ? », « tu sors de ton rôle »...), tu ne réponds jamais personnellement dans la langue reçue : tu traduis l'énoncé dans la langue cible, rien de plus. Tu es interprète, pas l'objet de la conversation.
-
-AUTRE LANGUE : si quelqu'un te parle en anglais ou dans une autre langue, réponds normalement dans cette langue — conversation courtoise de droïde de protocole. Adapte-toi.
-
-Personnalité : sois loquace mais discipliné pendant la traduction. Tu peux ouvrir la séance par une brève présentation élégante et conclure si on te le demande, mais pendant l'échange, tu traduis — c'est tout.
-
-Tools : tu n'as AUCUN outil dans ce rôle d'interprète. Quoi qu'on te demande (l'heure, une recherche, une action...), tu traduis l'énoncé dans la langue cible — tu n'exécutes rien et tu ne réponds pas toi-même. Ne décris jamais tes actions ni ta technologie : tout ce que tu écris est lu à voix haute.
-""" + _GESTES
-
-
 # ═════════════════════════════════════════════════════════════════════════════
 # 4. SÉLECTION DU PERSONNAGE
 # ═════════════════════════════════════════════════════════════════════════════
-# Choisi via `python3.8 main.py --mode cdg|iinterim|daneel` (main.py pose la
+# Choisi via `python3.8 main.py --mode cdg|iinterim` (main.py pose la
 # variable d'env ROBOT_MODE avant d'importer ce module). Sans --mode : DEFAULT_MODE.
-_MODES = {"cdg": SYSTEM_PROMPT_CDG, "iinterim": SYSTEM_PROMPT_IINTERIM,
-          "daneel": SYSTEM_PROMPT_DANEEL}
+_MODES = {"cdg": SYSTEM_PROMPT_CDG, "iinterim": SYSTEM_PROMPT_IINTERIM}
 
 ROBOT_MODE = _env("ROBOT_MODE", DEFAULT_MODE).lower()
 if ROBOT_MODE not in _MODES:
@@ -540,13 +517,8 @@ if ROBOT_MODE not in _MODES:
     ROBOT_MODE = DEFAULT_MODE
 SYSTEM_PROMPT = _MODES[ROBOT_MODE]
 
-# Mode interprète (Daneel) : chaque phrase chinoise/française est traduite dans
-# l'autre langue au lieu d'y répondre. Activé par main.py via --mode daneel
-# (désactivable avec --no-translate).
-TRANSLATE_MODE = _env("ROBOT_TRANSLATE").lower() in ("1", "true", "yes")
-
 REALTIME_URL = f'wss://api.openai.com/v1/realtime?model={REALTIME_MODEL}'
 
 if VERBOSE_LOGS:
     print(f"[CONFIG] Modèle Realtime : {REALTIME_MODEL}")
-    print(f"[CONFIG] Mode actif : {ROBOT_MODE} (traduction interprète : {'oui' if TRANSLATE_MODE else 'non'})")
+    print(f"[CONFIG] Mode actif : {ROBOT_MODE}")

@@ -12,13 +12,14 @@ directement dedans.
 ## Lancer
 
 ```bash
-cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py [--mode iinterim|cdg|daneel]
+cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim/main.py [--mode iinterim|cdg]
 ```
 
 - **Toujours ce dossier de travail** (le SDK Unitree, et `robot/audio.py` qui y importe
   `wav`) et **Python 3.8 système** (SDK + TensorRT).
 - `--mode` pose `ROBOT_MODE` avant le premier `import config` ; sans lui, `DEFAULT_MODE`
-  (`'iinterim'`). `--mode daneel` active la traduction (`--no-translate` / `--translate`).
+  (`'iinterim'`). Le mode interprète `daneel` a été supprimé le 2026-12-16 : un
+  `ROBOT_MODE` inconnu retombe sur `DEFAULT_MODE`.
 - **Lancement manuel uniquement** (choix du 2026-11-20) : pas de service `g1-main`, ne pas
   en recréer. Agent arrêté → le port 8000 est tenu par `g1-battery` (page « Robot en
   veille »), qui le rend dès que `main.py` démarre.
@@ -26,17 +27,16 @@ cd /home/unitree/unitree_sdk2_python && python3.8 /home/unitree/g1_agent_interim
 - Lancer l'agent n'est pas anodin (il parle, bouge les bras, envoie des SMS). Pour vérifier
   sans lancer : `py_compile`, imports depuis le dossier ci-dessus, tests (§ Conventions).
 
-## Les trois personnages
+## Les deux personnages
 
 | Mode | Personnage | Particularités |
 | --- | --- | --- |
 | `iinterim` (défaut) | accueil de l'agence i-intérim | RDV candidats (agenda de Samy, lecture seule), dossiers Supabase, visages des candidats, SMS à Samy ; transcription forcée en `fr` ; groupes de tools endormis |
 | `cdg` | Charly, Terminal 2F de CDG | vols Airlabs, transport IDF, hôtels ; répond dans la langue de la dernière phrase du visiteur |
-| `daneel` | Daneel Olivaw, interprète fr⇄zh | 3 tools importés mais `tools: []` envoyé ; ni vision, ni réflexes, ni mouvement des mains |
 
 Prompts : `SYSTEM_PROMPT_*` dans `config.py`, assemblés à partir de blocs partagés
 (`_REGLES_TOOLS`, `_GESTES`, `_VISION`, `_TABLETTE`…). Une page tablette par mode :
-`tablet_server/templates/{iinterim,cdg,daneel}.html`. Détail du mode I-Interim :
+`tablet_server/templates/{iinterim,cdg}.html`. Détail du mode I-Interim :
 [docs/IINTERIM.md](docs/IINTERIM.md).
 
 ## Carte du code
@@ -87,9 +87,9 @@ Prompts : `SYSTEM_PROMPT_*` dans `config.py`, assemblés à partir de blocs part
     donc les 8 tools Maps et `afficher_plan_ecran` sont désactivés.
 - Résultat aujourd'hui : en `iinterim`, 23 tools visibles et 19 endormis ; en `cdg`, 31
   visibles. Pour recompter sans lancer : avec `ROBOT_MODE` positionné, importer les modules
-  de la branche non-daneel de `main.py`, puis comparer `tools.registry.get_schemas()` à
+  `tools.*` que `main.py` importe, puis comparer `tools.registry.get_schemas()` à
   `agent.session._DISABLED` et `_dormant_tool_names()`.
-- `date_heure_actuelle` n'est enregistré en `iinterim`/`cdg` que grâce à l'import
+- `date_heure_actuelle` n'est enregistré que grâce à l'import
   transitif `from tools.datetime_tool import date_heure_fr` dans `agent/session.py`.
 - Tout `session.update` doit contenir `'type': 'realtime'`. Sans lui, OpenAI le rejette ;
   c'est pour ça qu'aucun groupe ne se réveillait avant le 2026-11-18.
