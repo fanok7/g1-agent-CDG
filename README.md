@@ -11,19 +11,7 @@ Jetson Orin NX). Trois personnages, choisis au lancement (`--mode`) :
 
 Seul le LLM est distant, l'audio du micro part en streaming vers l'**API OpenAI Realtime**, qui renvoie soit de l'audio à jouer, soit un appel de tool soit les deux. **Tout le reste (capture micro, lecture haut-parleur, gestes, exécution des tools) tourne en local sur le Jetson** ; la vision tourne sur une seconde Jetson (Thor).
 
-```text
-┌─ Cloud OpenAI ──────────────┐         ┌─ Jetson Orin NX (local) ──────────────┐
-│ gpt-realtime-2.1-mini       │◀──WSS──▶│ main.py (asyncio)                     │
-│  • écoute l'audio micro     │ audio + │  • capture micro / joue le HP         │
-│  • décide les tool calls    │ events  │  • exécute les tools                  │
-│  • génère l'audio réponse   │         │  • supervise vision + librespot       │
-└─────────────────────────────┘         └──────────────▲────────────────────────┘
-                                                       │ HTTP (push frames + JSON)
-                                        ┌──────────────┴────────────────────────┐
-                                        │ Jetson Thor — caméra UGREEN           │
-                                        │  • InsightFace (visages) + YOLO (GPU) │
-                                        └───────────────────────────────────────┘
-```
+<p align="center"><img src="schemas/schema_architecture.png" alt="Architecture : cloud OpenAI, Jetson Orin NX, Jetson Thor" width="760"/></p>
 
 > **La vision ne tourne plus sur l'Orin NX.** InsightFace et YOLO sont déportés sur une
 > **Jetson Thor** qui porte la caméra ; l'Orin ne fait plus que recevoir les frames et les

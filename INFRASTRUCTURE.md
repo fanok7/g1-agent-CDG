@@ -11,21 +11,7 @@ mise à jour de [CLAUDE.md](CLAUDE.md) (travail en cours, **pas encore commité*
 
 Le robot embarque **deux** machines en réseau (`eth0`, 192.168.123.x), pas une seule :
 
-```
-┌─ Jetson Orin NX (192.168.123.164) ───────────┐   ┌─ Jetson Thor (192.168.123.166) ──────────┐
-│ main.py — agent, hardware (bras/audio/DDS),   │   │ GPU CUDA (Blackwell)                      │
-│ tablette (8000), dashboard ESP32 (8888)       │   │                                            │
-│                                                │   │ • Vision (déjà en service, voir THOR.md) :│
-│  --engine openai (défaut, en service) ───────►│───┼─▶ OpenAI Realtime (cloud, hors schéma)    │
-│  --engine local  (squelette, § 2.2)      SSH  │   │   g1-face-id.service, g1-realsense-push   │
-│      └─ thor_remote.ensure_thor_vision_running()──┼─▶ (systemd --user, redémarrés à chaque    │
-│         (vérifie/relance la vision à chaque   │   │    lancement de main.py)                  │
-│         lancement, même en --engine openai)   │   │                                            │
-│                                                │   │ • Conversation locale (nouveau, § 2.2) :  │
-│                                                │◀──┼── conteneur Docker vLLM (Qwen3-8B),       │
-│                                                │   │    /v1/chat/completions, port 8000        │
-└────────────────────────────────────────────────┘   └────────────────────────────────────────────┘
-```
+<p align="center"><img src="schemas/schema_infrastructure.png" alt="Vue d'ensemble : Orin NX et Thor" width="760"/></p>
 
 La Thor portait déjà la vision déportée (InsightFace + YOLO — voir [THOR.md](THOR.md),
 déjà documenté, rien de nouveau côté architecture vision elle-même). Ce qui est
@@ -65,11 +51,7 @@ d'inférence LLM (vLLM) pour le nouveau moteur conversationnel local.
 
 ### 2.2 Chemin `local` — nouveau pipeline 100% embarqué
 
-```
-Micro → Silero VAD (torch.hub) → faster-whisper (transcription)
-      → vLLM / Qwen3-8B sur la Thor (texte + tool-calling, gestes inclus)
-      → validateur texte (didascalies/jargon) → Piper (TTS) → haut-parleur
-```
+<p align="center"><img src="schemas/schema_pipeline_local.png" alt="Pipeline local : micro, VAD, transcription, vLLM, validateur, Piper, haut-parleur" width="900"/></p>
 
 Code : `agent_local/` (`asr.py`, `vllm_client.py`, `validator.py`, `tts.py`,
 `orchestrator.py`, `schema_adapter.py`) + branche dédiée dans `main.py`

@@ -18,16 +18,7 @@ et comment la faire évoluer.
 
 ## 1. Vue d'ensemble
 
-```text
-┌─ Tablette Android (KT107) ─────────┐        ┌─ Jetson Orin NX ──────────────────┐
-│ Fully Kiosk Browser                │        │ main.py                           │
-│   http://localhost:8000            │◀─USB──▶│  └─ thread daemon : uvicorn       │
-│   • affiche : veille/texte/QR/plan │  adb   │      tablet_server/server.py      │
-│   • pousse : taps, notes, appels   │reverse │      0.0.0.0:8000 (FastAPI + SSE) │
-└────────────────────────────────────┘        └───────────────────────────────────┘
-        ▲ Server-Sent Events (le serveur pousse)  │
-        └─ POST /respond, /api/rating, /call/* ───┘ (la tablette répond)
-```
+<p align="center"><img src="schemas/schema_tablette.png" alt="Tablette et Orin NX : USB, SSE et POST" width="760"/></p>
 
 | Élément | Valeur |
 |---------|--------|
