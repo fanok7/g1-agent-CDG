@@ -64,15 +64,3 @@ def ensure_thor_vision_running() -> None:
     except Exception as e:
         print(f"[THOR] Erreur vérification vision déportée : {e}")
 
-
-def thor_vision_status() -> dict:
-    """État des services (pour diagnostic/dashboard) — {service: 'active'|'failed'|...}."""
-    try:
-        r = _ssh(
-            "export XDG_RUNTIME_DIR=/run/user/$(id -u); "
-            "systemctl --user is-active " + " ".join(THOR_SERVICES)
-        )
-        lines = r.stdout.strip().splitlines()
-        return dict(zip(THOR_SERVICES, lines)) if lines else {}
-    except Exception:
-        return {}

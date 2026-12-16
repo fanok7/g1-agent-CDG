@@ -341,36 +341,6 @@ async def assist_cancel():
     return {"ok": True}
 
 
-@app.get("/api/rdv-slots")
-async def rdv_slots(date: str):
-    """Créneaux libres pour UN jour donné — appelé directement par les flèches
-    du calendrier tactile (afficher_calendrier_rdv), SANS repasser par le LLM :
-    la navigation jour par jour doit être instantanée, pas au prix d'un aller-
-    retour Realtime API. Import tardif (comme /call/start) pour éviter tout
-    souci d'ordre d'import avec le paquet tools au démarrage de main.py."""
-    from fastapi.responses import JSONResponse
-    from datetime import datetime as _dt
-    from tools.calendar_tool import _get_service, _free_slots, _SAMY_HOURS, _PARIS, _JOURS, _MOIS
-
-    try:
-        ref = _PARIS.localize(_dt.strptime(date, "%Y-%m-%d"))
-    except ValueError:
-        return JSONResponse({"error": "date invalide"}, status_code=400)
-
-    label = "{} {} {}".format(_JOURS[ref.weekday()], ref.day, _MOIS[ref.month - 1])
-
-    if ref.weekday() not in _SAMY_HOURS:
-        return {"date_iso": date, "date_label": label, "slots": [], "closed": True}
-
-    try:
-        service = _get_service()
-    except Exception as e:
-        return JSONResponse({"error": str(e)}, status_code=500)
-
-    slots = _free_slots(service, date, n=32)
-    return {"date_iso": date, "date_label": label, "slots": slots, "closed": False}
-
-
 @app.post("/reset")
 async def reset(request: Request):
     """Nouvelle session : efface l'historique de conversation et remet l'écran

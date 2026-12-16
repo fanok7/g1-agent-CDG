@@ -171,10 +171,6 @@ _hold_event = threading.Event()
 _hold_thread = None
 
 
-def execute_direction(direction: str, hold_secs: float = 2.0):
-    _ctrl.execute(direction, hold_secs)
-
-
 def hold_pose(direction: str, right_only: bool = False):
     """Maintient la pose jusqu'à release_pose(). right_only=True : seul le bras
     droit bouge, le gauche reste figé à sa position courante (KP plein)."""

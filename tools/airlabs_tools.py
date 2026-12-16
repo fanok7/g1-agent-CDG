@@ -1,7 +1,7 @@
 """Airlabs API tools — HTTP client, tool functions, and OpenAI schemas in one place."""
 
 import json
-from typing import Callable, Optional
+from typing import Optional
 import httpx
 
 from config import AIRLABS_API_KEY

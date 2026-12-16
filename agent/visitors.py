@@ -19,17 +19,13 @@ et où il en était.
 
 Données : MÉMOIRE VIVE UNIQUEMENT depuis le 2026-11-20 (RGPD art. 9 : une empreinte
 de visage conservée sur disque sans consentement n'est pas permise) — tout est
-effacé à l'arrêt de l'agent ; save()/_load() n'écrivent ni ne lisent plus rien.
-(Ancien fonctionnement : fichier JSON VISITORS_FILE, purgé en continu :)
-  - visiteur sans aucun échange (simple passant) : jamais écrit sur disque,
-    oublié de la mémoire vive après 10 min ;
+effacé à l'arrêt de l'agent. save() ne fait que purger :
+  - visiteur sans aucun échange (simple passant) : oublié après 10 min ;
   - visiteur avec échange : oublié après config.VISITOR_MEMORY_S (4 h par défaut).
 Aucune photo : seulement l'empreinte (512 nombres), qui reste une donnée
 biométrique → durée de conservation courte, à mentionner dans l'affichage RGPD.
 """
 
-import json
-import os
 import threading
 import time
 
@@ -37,8 +33,6 @@ import numpy as np
 
 import config as _config
 
-VISITORS_FILE = os.path.expanduser(os.environ.get('G1_VISITORS_FILE',
-                                                  '~/g1_visitors/visitors.json'))
 MEMORY_S = _config.VISITOR_MEMORY_S
 PASSERBY_FORGET_S = 600        # passant sans échange : oublié après 10 min
 SIM_THRESHOLD = 0.4            # même seuil que face_id / face_greeting_loop
@@ -47,13 +41,10 @@ MAX_SAMPLES = 8                # empreintes gardées par visiteur (angles, lumi�
 AMBIGUOUS_SCORE = 0.15         # inconnu trop proche d'un connu : on ne l'identifie pas
 MAX_HISTORY = 40
 MAX_TEXT = 400
-SAVE_EVERY_S = 5.0
 
 _lock = threading.RLock()
 _visitors: dict = {}           # id → fiche
 _next_num = 1
-_last_save = 0.0
-_dirty = False
 
 # Visiteur dont l'échange est actuellement chargé dans le modèle (None = aucun,
 # p. ex. juste après une (re)connexion OpenAI).
@@ -64,25 +55,7 @@ _items: list = []
 _items_set: set = set()
 
 
-# ── Fichier ──────────────────────────────────────────────────────────────────
-
-def _load() -> None:
-    return   # mémoire vive uniquement (voir en tête de fichier)
-    global _next_num
-    try:
-        with open(VISITORS_FILE, encoding='utf-8') as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return
-    now = time.time()
-    for vid, v in (data.get('visitors') or {}).items():
-        if now - v.get('last_seen', 0) < MEMORY_S:
-            _visitors[vid] = v
-    _next_num = max([int(k[1:]) + 1 for k in _visitors if k[:1] == 'V' and k[1:].isdigit()]
-                    + [int(data.get('next_num', 1))])
-    if _visitors:
-        print(f'[VISITEUR] {len(_visitors)} fiche(s) rechargée(s) : {", ".join(_visitors)}')
-
+# ── Purge ─────────────────────────────────────────────────────────────────────
 
 def _purge(now: float) -> None:
     for vid in list(_visitors):
@@ -93,30 +66,10 @@ def _purge(now: float) -> None:
 
 
 def save(force: bool = False) -> None:
-    """Plus d'écriture sur disque (voir en tête de fichier) : ne fait que purger la
-    mémoire vive (passants après 10 min, fiches après VISITOR_MEMORY_S)."""
+    """Purge la mémoire vive (passants après 10 min, fiches après VISITOR_MEMORY_S).
+    Rien n'est écrit sur disque (voir en tête de fichier)."""
     with _lock:
         _purge(time.time())
-    return
-    global _last_save, _dirty
-    now = time.time()
-    with _lock:
-        if not force and (not _dirty or now - _last_save < SAVE_EVERY_S):
-            return
-        _purge(now)
-        keep = {k: v for k, v in _visitors.items() if v.get('history')}
-        payload = {'next_num': _next_num, 'visitors': keep}
-        _last_save, _dirty = now, False
-    try:
-        d = os.path.dirname(VISITORS_FILE)
-        os.makedirs(d, mode=0o700, exist_ok=True)
-        tmp = VISITORS_FILE + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(payload, f, ensure_ascii=False)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, VISITORS_FILE)
-    except OSError as e:
-        print(f'[VISITEUR] Sauvegarde impossible : {e}')
 
 
 # ── Identification ───────────────────────────────────────────────────────────
@@ -130,7 +83,7 @@ def _unit(v) -> np.ndarray:
 def identify(face: dict):
     """Identifiant du visiteur pour un visage de face_id_state.json, ou None si
     on ne peut pas trancher (inconnu sans empreinte, ou trop proche d'un connu)."""
-    global _next_num, _dirty
+    global _next_num
     now = time.time()
     name = face.get('name', 'Inconnu')
     with _lock:
@@ -152,7 +105,6 @@ def identify(face: dict):
             v = _visitors[best_id]
             if best < NEW_SAMPLE_BELOW:
                 v['samples'] = (v['samples'] + [emb.round(4).tolist()])[-MAX_SAMPLES:]
-                _dirty = True
             v['last_seen'] = now
             return best_id
         vid = f'V{_next_num}'
@@ -177,7 +129,6 @@ def label(vid) -> str:
 
 def log(role: str, text: str) -> None:
     """Ajoute une ligne à l'échange du visiteur actif ('visiteur', 'robot', 'outil')."""
-    global _dirty
     text = (text or '').strip()
     if not text or active_id is None:
         return
@@ -188,7 +139,6 @@ def log(role: str, text: str) -> None:
         v['history'] = (v.get('history', []) + [{'r': role, 't': text[:MAX_TEXT],
                                                  'ts': round(time.time())}])[-MAX_HISTORY:]
         v['last_seen'] = time.time()
-        _dirty = True
     save()
 
 
@@ -269,6 +219,3 @@ def set_active(vid) -> None:
     global active_id
     active_id = vid
 
-
-with _lock:
-    _load()

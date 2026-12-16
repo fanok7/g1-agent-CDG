@@ -40,10 +40,6 @@ _SAMY_VOICE_REQUIRED_MSG = (
 
 _TOKEN_FILE = os.path.expanduser("~/.google_calendar_token.json")
 _PARIS      = pytz.timezone("Europe/Paris")
-_SCOPES     = [
-    "https://www.googleapis.com/auth/calendar.readonly",
-    "https://www.googleapis.com/auth/calendar.events",
-]
 
 _JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 _MOIS  = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
@@ -53,27 +49,12 @@ _MOIS  = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
 def _get_service():
     if not os.path.exists(_TOKEN_FILE):
         raise FileNotFoundError(f"Token absent : {_TOKEN_FILE}")
-    # Ne pas valider les scopes ici : on utilise ceux stockés dans le token.
-    # Pour obtenir le scope calendar.events (écriture), relancer calendar_setup.py.
     creds = Credentials.from_authorized_user_file(_TOKEN_FILE)
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
         with open(_TOKEN_FILE, "w") as f:
             f.write(creds.to_json())
     return build("calendar", "v3", credentials=creds, cache_discovery=False)
-
-
-def _has_write_scope() -> bool:
-    """True si le token courant inclut calendar.events (droits d'écriture)."""
-    if not os.path.exists(_TOKEN_FILE):
-        return False
-    import json as _json
-    with open(_TOKEN_FILE) as f:
-        data = _json.load(f)
-    scopes = data.get("scopes") or data.get("scope", "")
-    if isinstance(scopes, list):
-        scopes = " ".join(scopes)
-    return "calendar.events" in scopes or "calendar/feeds" in scopes
 
 
 def _fmt_event(event: dict) -> str:
@@ -137,7 +118,7 @@ def _parse_description(desc: str) -> dict:
         line = lines[i]
         if line.lower().startswith('réservé par'):
             # Jusqu'à 3 lignes suivantes : nom, email, tel — email et tel sont
-            # optionnels dans creer_rdv, donc absents du texte (pas de ligne
+            # optionnels à la réservation, donc absents du texte (pas de ligne
             # vide, elle est filtrée par `lines`) plutôt que vides : on avance
             # du nombre de lignes RÉELLEMENT consommées, jamais d'un offset
             # fixe, sinon un champ manquant décale silencieusement la lecture
@@ -555,231 +536,3 @@ register(
     },
     _handler_creneau,
 )
-
-
-# ── Tool 5 : créneaux disponibles ────────────────────────────────────────────
-
-_DOCS_BOILERPLATE = (
-    "<b><u><i>DOCUMENTS À APPORTER POUR CANDIDATURE :</i></u></b>"
-    "<br><ol>"
-    "<li>\xa0Se munir d'un CV actualisé à la date du jour</li>"
-    "<li>\xa0Certifications professionnelles / Diplômes ou tout autre documents "
-    "mettant en valeur votre candidature</li>"
-    "<li>Certificat de Travail</li>"
-    "<li>Extrait de casier judiciaire de moins de 3 mois</li>"
-    "</ol><br>Téléphone: 01 84 25 44 90"
-)
-
-
-# Planning de disponibilité de Samy par jour de la semaine (0=lundi … 6=dimanche).
-# Chaque entrée est une liste de plages (h_debut, h_fin) autorisées.
-_SAMY_HOURS = {
-    0: [(9, 12), (14, 18)],   # lundi
-    1: [(14, 18)],             # mardi  — après-midi uniquement
-    2: [(9, 12), (14, 18)],   # mercredi
-    3: [(9, 12)],              # jeudi  — matin uniquement
-    4: [(9, 12)],              # vendredi — matin uniquement
-    # samedi (5) et dimanche (6) absents = fermé
-}
-
-
-def _allowed_slots(ref) -> list:
-    """Retourne tous les quarts d'heure autorisés selon _SAMY_HOURS pour ce jour."""
-    plages = _SAMY_HOURS.get(ref.weekday(), [])
-    slots = []
-    for h_start, h_end in plages:
-        t = ref.replace(hour=h_start, minute=0, second=0, microsecond=0)
-        end = ref.replace(hour=h_end,  minute=0, second=0, microsecond=0)
-        while t < end:
-            slots.append((t.hour, t.minute))
-            t += timedelta(minutes=15)
-    return slots
-
-
-def _free_slots(service, date_iso: str, n: int = 8) -> list:
-    """Retourne les n premiers créneaux libres respectant le planning de Samy."""
-    try:
-        ref = _PARIS.localize(datetime.strptime(date_iso, "%Y-%m-%d"))
-    except ValueError:
-        return []
-
-    allowed = _allowed_slots(ref)
-    if not allowed:
-        return []  # jour fermé (week-end)
-
-    # Fenêtre de requête = première plage debut → dernière plage fin
-    h_first, m_first = allowed[0]
-    h_last,  m_last  = allowed[-1]
-    dmin = ref.replace(hour=h_first, minute=m_first, second=0, microsecond=0)
-    dmax = ref.replace(hour=h_last,  minute=m_last,  second=0, microsecond=0) + timedelta(minutes=15)
-
-    # Si c'est aujourd'hui, ignorer les créneaux déjà passés (+ 30 min de marge)
-    now = datetime.now(_PARIS)
-    if ref.date() == now.date():
-        minutes_ahead = (now.minute // 15 + 3) * 15
-        cutoff = now.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=minutes_ahead)
-        allowed = [(h, m) for (h, m) in allowed
-                   if ref.replace(hour=h, minute=m, second=0, microsecond=0) >= cutoff]
-
-    items = _fetch_range(service, dmin, dmax)
-    busy = set()
-    for ev in items:
-        s = ev.get("start", {}).get("dateTime")
-        e = ev.get("end",   {}).get("dateTime")
-        if s and e:
-            dt_s = datetime.fromisoformat(s).astimezone(_PARIS)
-            dt_e = datetime.fromisoformat(e).astimezone(_PARIS)
-            t = dt_s.replace(second=0, microsecond=0)
-            t = t.replace(minute=(t.minute // 15) * 15)
-            while t < dt_e:
-                busy.add((t.hour, t.minute))
-                t += timedelta(minutes=15)
-        elif ev.get("start", {}).get("date"):
-            busy.update(allowed)  # événement toute la journée = tout bloqué
-
-    free = []
-    for (h, m) in allowed:
-        if len(free) >= n:
-            break
-        if (h, m) not in busy:
-            free.append(f"{h}h{m:02d}" if m else f"{h}h")
-    return free
-
-
-def _handler_creneaux(date: str = "", **_kwargs) -> str:
-    try:
-        service = _get_service()
-    except Exception as e:
-        return f"Impossible d'accéder au calendrier : {e}"
-
-    now = datetime.now(_PARIS)
-    if date and date.strip():
-        date_iso = date.strip()
-        try:
-            ref = _PARIS.localize(datetime.strptime(date_iso, "%Y-%m-%d"))
-        except ValueError:
-            return f"Format de date invalide : '{date}'. Utilise YYYY-MM-DD."
-    else:
-        # Cherche le prochain jour ouvré à partir de demain
-        ref = now + timedelta(days=1)
-        while ref.weekday() not in _SAMY_HOURS:
-            ref += timedelta(days=1)
-        date_iso = ref.strftime("%Y-%m-%d")
-
-    label = f"{_JOURS[ref.weekday()]} {ref.day} {_MOIS[ref.month - 1]}"
-
-    if ref.weekday() not in _SAMY_HOURS:
-        return f"Samy n'est pas disponible le {label} (week-end ou jour fermé)."
-
-    slots = _free_slots(service, date_iso)
-    if not slots:
-        return f"Aucun créneau disponible le {label} (agenda complet ou hors horaires)."
-    return f"Créneaux disponibles le {label} : {', '.join(slots)}."
-
-
-# Désactivé le 2026-09-21 : la prise de nouveau RDV n'a plus lieu d'être sur place.
-# register(
-#     {
-#         "name": "creneaux_disponibles",
-#         "description": (
-#             "Retourne les créneaux libres de 15 minutes pour une date donnée (défaut : demain). "
-#             "À appeler pour proposer des horaires à un candidat qui souhaite prendre rendez-vous."
-#         ),
-#         "parameters": {
-#             "type": "object",
-#             "properties": {
-#                 "date": {
-#                     "type": "string",
-#                     "description": "Date au format YYYY-MM-DD. Omis = demain.",
-#                 },
-#             },
-#             "required": [],
-#         },
-#     },
-#     _handler_creneaux,
-# )
-
-
-# ── Tool 6 : créer un rendez-vous ─────────────────────────────────────────────
-
-def _handler_creer_rdv(nom: str = "", tel: str = "", email: str = "",
-                       poste: str = "", date: str = "", heure: str = "",
-                       **_kwargs) -> str:
-    if not _has_write_scope():
-        return (
-            "Le token Google Calendar ne permet pas encore la création d'événements. "
-            "Relance scripts/calendar_setup.py sur le robot pour obtenir les droits d'écriture."
-        )
-    for field, val in [("nom", nom), ("date", date), ("heure", heure)]:
-        if not val or not str(val).strip():
-            return f"Paramètre '{field}' manquant."
-
-    parsed = _parse_heure(heure)
-    if parsed is None:
-        return f"Format d'heure invalide : '{heure}'. Ex: '10h', '10h30', '10:30'."
-    h, m = parsed
-
-    try:
-        ref = _PARIS.localize(datetime.strptime(date.strip(), "%Y-%m-%d"))
-    except ValueError:
-        return f"Format de date invalide : '{date}'. Utilise YYYY-MM-DD."
-
-    debut  = ref.replace(hour=h, minute=m, second=0, microsecond=0)
-    fin    = debut + timedelta(minutes=15)
-    nom_c  = nom.strip()
-
-    description = (
-        f"<b>Réservé par</b>\n{nom_c}\n{email.strip()}\n{tel.strip()}\n"
-        f"<br><b>Poste souhaité</b>\n{poste.strip()}\n<br>"
-        + _DOCS_BOILERPLATE
-    )
-    summary = f"Rendez Vous Samy I-Interim 15 rue des immeubles industriels ({nom_c})"
-
-    event_body = {
-        "summary": summary,
-        "description": description,
-        "start": {"dateTime": debut.isoformat(), "timeZone": "Europe/Paris"},
-        "end":   {"dateTime": fin.isoformat(),   "timeZone": "Europe/Paris"},
-        "location": "15 Rue des immeubles Industriels, 75011 Paris, France",
-    }
-
-    try:
-        service = _get_service()
-        created = service.events().insert(calendarId="primary", body=event_body).execute()
-    except Exception as e:
-        return f"Erreur lors de la création du RDV : {e}"
-
-    hs = f"{debut.hour}h{debut.minute:02d}" if debut.minute else f"{debut.hour}h"
-    jour_label = f"{_JOURS[debut.weekday()]} {debut.day} {_MOIS[debut.month - 1]}"
-    return (
-        f"Rendez-vous créé : {nom_c} le {jour_label} à {hs}. "
-        f"Poste : {poste.strip() or 'non précisé'}. "
-        f"ID événement : {created.get('id', '?')}."
-    )
-
-
-# Désactivé le 2026-09-21 : la prise de nouveau RDV n'a plus lieu d'être sur place.
-# register(
-#     {
-#         "name": "creer_rdv",
-#         "description": (
-#             "Crée un rendez-vous de 15 minutes dans le Google Agenda de Samy. "
-#             "À appeler après avoir obtenu le consentement du candidat sur le créneau choisi. "
-#             "Requiert : nom, date (YYYY-MM-DD), heure (ex: '10h30'). "
-#             "Optionnel : tel, email, poste."
-#         ),
-#         "parameters": {
-#             "type": "object",
-#             "properties": {
-#                 "nom":   {"type": "string", "description": "Nom complet du candidat."},
-#                 "tel":   {"type": "string", "description": "Numéro de téléphone."},
-#                 "email": {"type": "string", "description": "Adresse email."},
-#                 "poste": {"type": "string", "description": "Poste souhaité (ex: Agent d'accueil aéroportuaire)."},
-#                 "date":  {"type": "string", "description": "Date au format YYYY-MM-DD."},
-#                 "heure": {"type": "string", "description": "Heure de début, ex: '10h', '10h30', '10:30'."},
-#             },
-#             "required": ["nom", "date", "heure"],
-#         },
-#     },
-#     _handler_creer_rdv,
-# )

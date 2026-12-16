@@ -1,6 +1,6 @@
 """Google Maps API tools — HTTP client, tool functions, and OpenAI schemas in one place."""
 
-from typing import Callable, List, Optional
+from typing import List, Optional
 import httpx
 
 # Robot static position (config.py, Terminal 2F CDG) — default centre for every

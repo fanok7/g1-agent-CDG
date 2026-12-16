@@ -198,7 +198,7 @@ _TOOL_INSTRUCTIONS = {
 
 # Analyse de texte sans état pour les réflexes : voir agent/text_analysis.py.
 from agent.text_analysis import (  # noqa: E402
-    _extract_named_choices, _looks_like_yes_no, _asks_transport, _asks_body_state,
+    _extract_named_choices, _asks_transport, _asks_body_state,
     _proposes_assistance, _looks_fallback, _detect_lang, _LANG_NAMES,
     _translation_target, _in_wrong_lang,
 )
@@ -1041,7 +1041,7 @@ async def receive_events_loop(ws):
                     except Exception:
                         pass
                     # Dataset de tours (texte brut, question+tool_calls+réponse) —
-                    # pour évaluer/fine-tuner le pipeline local. best-effort.
+                    # corpus d'évaluation (conversation_data/). best-effort.
                     try:
                         _analytics.log_turn(
                             _config.ROBOT_MODE, _last_user_text, text_buf,
@@ -1077,10 +1077,9 @@ async def receive_events_loop(ws):
                             _vprint("[ASSIST] Écran de confirmation affiché (réflexe code).")
                     else:
                         globals()['_assist_confirm_shown'] = False
-                    # Le modèle (mini) oublie souvent d'appeler proposer_choix après
-                    # une question fermée malgré l'instruction dans le prompt — même
-                    # classe de problème que les gestes réflexes ci-dessous : on
-                    # garantit un fallback Oui/Non par le CODE s'il ne l'a pas fait.
+                    # Le modèle (mini) oublie souvent d'appeler proposer_choix — même
+                    # classe de problème que les gestes réflexes ci-dessous : le CODE
+                    # affiche les boutons transport ou « X ou Y ? » s'il ne l'a pas fait.
                     if _greeting_turn:
                         # Salutation proactive à un inconnu (avec la question RDV en
                         # iinterim) : jamais de boutons Oui/Non — le visiteur répond

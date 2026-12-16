@@ -1,5 +1,5 @@
 """agent/text_analysis.py — Analyse de texte SANS état, utilisée par les
-réflexes de agent/events.py : question fermée, demande de transport, question
+réflexes de agent/events.py : choix nommés (« X ou Y ? »), demande de transport, question
 sur le corps du robot, proposition d'assistance, réponse de repli, détection et
 garde-fou de langue.
 
@@ -11,43 +11,6 @@ import re
 
 from config import TRANSLATE_MODE
 
-
-# Mots interrogatifs EN DÉBUT de phrase = question OUVERTE -> pas de Oui/Non.
-# (uniquement en tête : "que" dans "voulez-vous que…" n'est pas interrogatif)
-_MOTS_OUVERTS_DEBUT = ('comment', 'quel', 'quelle', 'quels', 'quelles', 'que ', "qu'",
-                       'où', 'quand', 'pourquoi', 'combien', 'qui ', 'lequel', 'laquelle',
-                       'à quel', 'en quel',
-                       # anglais
-                       'how', 'what', 'where', 'when', 'why', 'which', 'who', 'whose',
-                       # espagnol / allemand / italien (débuts fréquents)
-                       'cómo', 'qué', 'dónde', 'cuándo', 'wie', 'was', 'wo', 'come', 'dove')
-# Mêmes mots interrogatifs mais recherchés N'IMPORTE OÙ dans la phrase (bornés
-# par des espaces) — couvre "pour quelle date... et à quelle heure..." où le
-# mot ouvrant n'est pas en toute première position (contrairement au check
-# ci-dessus qui ne regarde que le tout début).
-# PAS " que "/"qu'" ici : trop ambigu mid-phrase ("voulez-vous QUE je l'affiche"
-# est une vraie question fermée, "que" n'y est pas interrogatif) — seulement les
-# mots interrogatifs suffisamment distinctifs pour ne jamais apparaître dans une
-# tournure fermée normale.
-_MOTS_OUVERTS_PARTOUT = (' comment ', ' quel ', ' quelle ', ' quels ', ' quelles ',
-                         ' où ', ' quand ', ' pourquoi ', ' combien ',
-                         ' qui ', ' lequel ', ' laquelle ',
-                         ' how ', ' what ', ' where ', ' when ', ' why ', ' which ',
-                         ' who ', ' whose ',
-                         ' cómo ', ' qué ', ' dónde ', ' cuándo ',
-                         # PAS ' was '/' wo ' (allemand) : collision avec l'anglais
-                         # "was" (passé de "be") trop fréquente — reste couvert par
-                         # _MOTS_OUVERTS_DEBUT si en tête de phrase.
-                         ' wie ', ' come ', ' dove ')
-# Tournures typiques d'une vraie question fermée (oui/non), multilingue.
-_TOURNURES_FERMEES = ('voulez-vous', 'souhaitez-vous', 'désirez-vous', 'aimeriez-vous',
-                      'est-ce que', 'puis-je', 'avez-vous', 'êtes-vous', 'dois-je',
-                      'faut-il', 'confirmez-vous', "d'accord", 'peut-on', 'pouvez-vous',
-                      # anglais
-                      'do you', 'would you', 'are you', 'can i', 'shall i', 'may i',
-                      'have you', 'did you', 'is it', 'should i', 'want to',
-                      # espagnol / italien / allemand
-                      'quieres', 'desea', 'quiere', 'vuoi', 'möchten', 'wollen sie')
 
 # Verbes/tournures en tête de la partie GAUCHE d'un choix "X ou Y ?" — à
 # retirer pour ne garder que le nom de l'option (ex: "préférez-vous le QR code
@@ -94,23 +57,6 @@ def _extract_named_choices(text):
 def _derniere_phrase(text):
     parts = [p.strip() for p in re.split(r'[.!?]+', text or "") if p.strip()]
     return parts[-1].lower() if parts else (text or "").strip().lower()
-
-
-def _looks_like_yes_no(text):
-    """N'affiche des boutons Oui/Non QUE pour une vraie question fermée.
-    On analyse la DERNIÈRE phrase : ouverte si elle commence par un mot
-    interrogatif (comment/quel/où…) → pas de boutons ; sinon oui/non seulement
-    si elle contient une tournure fermée (voulez-vous, avez-vous…)."""
-    t = (text or "").strip().lower()
-    if not t.endswith('?'):
-        return False
-    q = _derniere_phrase(t)                  # la vraie question, pas le "Bonjour…" d'avant
-    if q.startswith(_MOTS_OUVERTS_DEBUT):    # question ouverte -> pas de boutons
-        return False
-    padded = ' ' + q + ' '
-    if any(w in padded for w in _MOTS_OUVERTS_PARTOUT):  # ouverte ailleurs qu'en tête
-        return False                                      # ("pour quelle date...")
-    return any(tr in q for tr in _TOURNURES_FERMEES)
 
 
 # Réflexe code : le petit modèle oublie souvent d'appeler proposer_choix pour le

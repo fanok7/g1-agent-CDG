@@ -63,10 +63,6 @@ _parle_jusqua = 0.0        # instant jusqu'auquel on considère le distant actif
 _daily_ready = False
 
 
-def est_actif():
-    return _actif
-
-
 def _sur_depart(reason=None):
     """Un participant a quitté le salon.
 

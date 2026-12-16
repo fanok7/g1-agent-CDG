@@ -169,12 +169,3 @@ def read_body_state():
         'angles_rad':   q,
     }
 
-
-def arm_angles():
-    """Angles bras+taille (17 valeurs, ordre arm_sdk) ou None. Utile pour
-    vérifier après coup qu'un geste a bougé les bras."""
-    msg, age = _reader.snapshot()
-    if msg is None or age > _STALE:
-        return None
-    order = JOINTS['bras_gauche'] + JOINTS['bras_droit'] + JOINTS['taille']
-    return [msg.motor_state[j].q for j in order]

@@ -344,34 +344,6 @@
   }
   #input-submit:active { transform: scale(0.95); box-shadow: 0 6px 16px rgba(11, 61, 145,.28); }
 
-  /* ── Calendrier interactif (afficher_calendrier_rdv) ── */
-  #calendar-view { flex-direction: column; align-items: center; justify-content: center; gap: clamp(10px, 1.6vh, 18px); width: 100%; height: 100%; }
-  #calendar-view h1 { font-size: clamp(1.4rem, 3.6vh, 2.1rem); margin: 0; color: var(--accent); text-align: center; }
-  #calendar-nav { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 2vw, 22px); }
-  #calendar-date { font-size: clamp(1rem, 2.2vh, 1.2rem); font-weight: 600; color: var(--text-secondary); min-width: 14ch; text-align: center; }
-  #calendar-nav button {
-    font-family: inherit; font-size: clamp(1.2rem, 2.6vh, 1.6rem); font-weight: 700; line-height: 1;
-    border: 2px solid var(--card-border); border-radius: 50%; width: clamp(38px, 5vh, 48px); height: clamp(38px, 5vh, 48px);
-    display: flex; align-items: center; justify-content: center; cursor: pointer;
-    background: var(--bg-1); color: var(--text-primary); transition: transform .1s ease, opacity .15s ease;
-  }
-  #calendar-nav button:active { transform: scale(0.9); }
-  #calendar-nav button:disabled { opacity: .3; cursor: default; }
-  #calendar-slots {
-    display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(10px, 1.6vw, 16px);
-    max-width: min(94%, 720px); max-height: 55vh; overflow-y: auto; padding: 4px;
-  }
-  .calendar-slot {
-    font-family: inherit; font-size: clamp(0.95rem, 2.1vh, 1.15rem); font-weight: 700;
-    border: none; border-radius: 16px; padding: clamp(12px, 2vh, 18px) clamp(18px, 2.6vw, 26px);
-    cursor: pointer; background: linear-gradient(135deg, #0B3D91, #3A8DDE); color: var(--white);
-    box-shadow: 0 10px 22px rgba(11, 61, 145,.26); min-width: 84px;
-    transition: transform .1s ease, box-shadow .1s ease;
-    animation: choice-in var(--t-base) var(--ease) both;
-  }
-  .calendar-slot:active { transform: scale(0.95); box-shadow: 0 5px 14px rgba(11, 61, 145,.24); }
-  #calendar-empty { font-size: clamp(1rem, 2.2vh, 1.2rem); color: var(--text-secondary); text-align: center; }
-
   /* ── Saisie libre (toujours disponible, en complément des boutons) ── */
   #free-text-form {
     display: flex; gap: clamp(8px, 1.4vw, 14px); align-items: center;
@@ -589,16 +561,6 @@
             <button type="submit" id="input-submit"></button>
           </form>
         </div>
-        <div id="calendar-view" class="card-view">
-          <h1 id="calendar-titre"></h1>
-          <div id="calendar-nav">
-            <button type="button" id="calendar-prev" aria-label="Jour précédent">‹</button>
-            <div id="calendar-date"></div>
-            <button type="button" id="calendar-next" aria-label="Jour suivant">›</button>
-          </div>
-          <div id="calendar-slots"></div>
-          <div id="calendar-empty" style="display:none"></div>
-        </div>
       </div>
 
       <div id="choice-buttons"></div>
@@ -651,7 +613,6 @@ const planView  = document.getElementById('plan-view');
 const chatView  = document.getElementById('chat-view');
 const callView  = document.getElementById('call-view');
 const inputView = document.getElementById('input-view');
-const calendarView = document.getElementById('calendar-view');
 const statusEl  = document.getElementById('status');
 const aiStatusEl = document.getElementById('ai-status');
 const aiLabelEl  = document.getElementById('ai-label');
@@ -667,56 +628,56 @@ const I18N = {
         captionEmpty:'La conversation apparaîtra ici.', ratingLabel:'Ma réponse vous a aidé ?',
         merci:'Merci !', qrText:'Scannez pour enregistrer cette liste dans vos notes',
         qrPlan:"Scannez pour ouvrir l'itinéraire dans Google Maps sur votre téléphone",
-        valider:'Valider', aucunCreneau:'Aucun créneau ce jour-là. Touchez la flèche pour voir le jour suivant.', tapezReponse:'Écrivez votre message…' },
+        valider:'Valider', tapezReponse:'Écrivez votre message…' },
   en: { ecoute:'Listening...', reflechit:'Thinking...', parle:'Speaking...',
         headerTitle:'Assistant robot', idleTitle:"Hello! I'm Charly",
         idleSub:'Ask me your question out loud',
         captionEmpty:'The conversation will appear here.', ratingLabel:'Your feedback:',
         merci:'Thank you! ✔️', qrText:'Scan to save this list to your notes',
         qrPlan:'Scan to open the route in Google Maps on your phone',
-        valider:'Submit', aucunCreneau:'No available slots that day.', tapezReponse:'Type your answer...' },
+        valider:'Submit', tapezReponse:'Type your answer...' },
   es: { ecoute:'Escuchando...', reflechit:'Pensando...', parle:'Hablando...',
         headerTitle:'Robot asistente', idleTitle:'¡Hola! Le escucho',
         idleSub:'Hágame su pregunta en voz alta',
         captionEmpty:'La conversación aparecerá aquí.', ratingLabel:'Su opinión:',
         merci:'¡Gracias! ✔️', qrText:'Escanee para guardar esta lista en sus notas',
         qrPlan:'Escanee para abrir la ruta en Google Maps en su teléfono',
-        valider:'Enviar', aucunCreneau:'No hay horarios disponibles ese día.', tapezReponse:'Escriba su respuesta...' },
+        valider:'Enviar', tapezReponse:'Escriba su respuesta...' },
   de: { ecoute:'Höre zu...', reflechit:'Denke nach...', parle:'Spreche...',
         headerTitle:'Assistenzroboter', idleTitle:'Hallo! Ich höre zu',
         idleSub:'Stellen Sie Ihre Frage laut',
         captionEmpty:'Das Gespräch erscheint hier.', ratingLabel:'Ihre Meinung:',
         merci:'Danke! ✔️', qrText:'Scannen, um diese Liste in Ihren Notizen zu speichern',
         qrPlan:'Scannen, um die Route in Google Maps auf Ihrem Handy zu öffnen',
-        valider:'Bestätigen', aucunCreneau:'An diesem Tag sind keine Termine verfügbar.', tapezReponse:'Antwort eingeben...' },
+        valider:'Bestätigen', tapezReponse:'Antwort eingeben...' },
   it: { ecoute:'In ascolto...', reflechit:'Sto pensando...', parle:'Sto parlando...',
         headerTitle:'Robot assistente', idleTitle:'Ciao! Ti ascolto',
         idleSub:'Fammi la tua domanda ad alta voce',
         captionEmpty:'La conversazione apparirà qui.', ratingLabel:'La tua opinione:',
         merci:'Grazie! ✔️', qrText:'Scansiona per salvare questa lista nelle tue note',
         qrPlan:'Scansiona per aprire il percorso in Google Maps sul telefono',
-        valider:'Conferma', aucunCreneau:'Nessuno slot disponibile quel giorno.', tapezReponse:'Scrivi la tua risposta...' },
+        valider:'Conferma', tapezReponse:'Scrivi la tua risposta...' },
   ar: { ecoute:'أستمع...', reflechit:'أفكر...', parle:'أتحدث...',
         headerTitle:'روبوت مساعد', idleTitle:'مرحبا! أنا أستمع',
         idleSub:'اطرح سؤالك بصوت عالٍ',
         captionEmpty:'ستظهر المحادثة هنا.', ratingLabel:'رأيك:',
         merci:'شكرا! ✔️', qrText:'امسح لحفظ هذه القائمة في ملاحظاتك',
         qrPlan:'امسح لفتح المسار في خرائط جوجل على هاتفك',
-        valider:'تأكيد', aucunCreneau:'لا توجد مواعيد متاحة في ذلك اليوم.', tapezReponse:'اكتب إجابتك...' },
+        valider:'تأكيد', tapezReponse:'اكتب إجابتك...' },
   zh: { ecoute:'正在聆听...', reflechit:'思考中...', parle:'正在说话...',
         headerTitle:'助理机器人', idleTitle:'您好！我在听',
         idleSub:'请大声说出您的问题',
         captionEmpty:'对话将显示在这里。', ratingLabel:'您的评价：',
         merci:'谢谢！✔️', qrText:'扫描将此列表保存到您的备忘录',
         qrPlan:'扫描以在手机的谷歌地图中打开路线',
-        valider:'提交', aucunCreneau:'当天没有可用时段。', tapezReponse:'输入您的回答...' },
+        valider:'提交', tapezReponse:'输入您的回答...' },
   ja: { ecoute:'聞いています...', reflechit:'考えています...', parle:'話しています...',
         headerTitle:'アシスタントロボット', idleTitle:'こんにちは！お聞きします',
         idleSub:'質問を声に出してください',
         captionEmpty:'会話がここに表示されます。', ratingLabel:'ご評価：',
         merci:'ありがとうございます！✔️', qrText:'このリストをメモに保存するにはスキャン',
         qrPlan:'スマホのGoogleマップでルートを開くにはスキャン',
-        valider:'送信', aucunCreneau:'その日は空き枠がありません。', tapezReponse:'回答を入力...' },
+        valider:'送信', tapezReponse:'回答を入力...' },
 };
 let currentLang = 'fr';
 let currentStatus = 'ecoute';
@@ -1271,7 +1232,7 @@ function flushChoices() {
 }
 
 // Cross-fade : une seule vue active à la fois (les autres se fondent en sortie).
-const CARD_VIEWS = [idleEl, textView, qrView, planView, inputView, calendarView, chatView, callView];
+const CARD_VIEWS = [idleEl, textView, qrView, planView, inputView, chatView, callView];
 function showView(el) {
   CARD_VIEWS.forEach(v => v.classList.toggle('is-active', v === el));
 }
@@ -1316,86 +1277,6 @@ document.getElementById('input-form').addEventListener('submit', (e) => {
   sendResponse(parts.join('. ') + '.');
 });
 
-// Calendrier interactif (afficher_calendrier_rdv) : un bouton par créneau
-// libre, calé sur _free_slots de calendar_tool.py (même source de vérité que
-// le tool). Le tap repart EXACTEMENT comme un choix/clavier (sendResponse) —
-// le serveur ne connaît pas le sens du texte, seul le LLM l'interprète.
-// Navigation jour par jour (flèches) : appelle /api/rdv-slots DIRECTEMENT,
-// sans repasser par le robot/LLM — instantané, borné à [min_date_iso,
-// max_date_iso] (~3 semaines, fixé par afficher_calendrier_rdv), et saute
-// automatiquement les jours fermés (week-end) plutôt que d'afficher une
-// page vide sur laquelle il n'y aurait rien à taper.
-let _calNav = null;   // { date_iso, min, max } de la vue calendrier courante
-
-function renderCalendarView(state) {
-  document.getElementById('calendar-titre').textContent = state.titre || '';
-  _calNav = { date_iso: state.date_iso, min: state.min_date_iso, max: state.max_date_iso };
-  renderCalendarDay(state);
-}
-
-function renderCalendarDay(state) {
-  document.getElementById('calendar-date').textContent = state.date_label || '';
-  const container = document.getElementById('calendar-slots');
-  const emptyEl = document.getElementById('calendar-empty');
-  container.innerHTML = '';
-  const slots = state.slots || [];
-  if (slots.length === 0) {
-    container.style.display = 'none';
-    emptyEl.style.display = 'block';
-    emptyEl.textContent = t('aucunCreneau') || 'Aucun créneau disponible ce jour-là.';
-  } else {
-    container.style.display = 'flex';
-    emptyEl.style.display = 'none';
-    slots.forEach((slot, i) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'calendar-slot';
-      btn.textContent = slot;
-      btn.style.animationDelay = (i * 30) + 'ms';
-      btn.addEventListener('click', () => {
-        sendResponse(`Je choisis le créneau ${state.date_label} à ${slot}.`);
-      });
-      container.appendChild(btn);
-    });
-  }
-  const prevBtn = document.getElementById('calendar-prev');
-  const nextBtn = document.getElementById('calendar-next');
-  if (_calNav) {
-    prevBtn.disabled = !_calNav.min || _calNav.date_iso <= _calNav.min;
-    nextBtn.disabled = !_calNav.max || _calNav.date_iso >= _calNav.max;
-  }
-}
-
-async function _navigateCalendar(deltaDays) {
-  if (!_calNav) return;
-  const btn = deltaDays < 0 ? document.getElementById('calendar-prev') : document.getElementById('calendar-next');
-  if (btn.disabled) return;
-  let d = new Date(_calNav.date_iso + 'T12:00:00');   // midi : jamais de décalage de jour par fuseau
-  // Avance/recule d'un jour à la fois et SAUTE les jours fermés (l'API renvoie
-  // closed:true) — jusqu'à 8 essais pour ne pas boucler indéfiniment si la
-  // fenêtre entière est fermée (ne devrait jamais arriver avec _SAMY_HOURS).
-  for (let tries = 0; tries < 8; tries++) {
-    d.setDate(d.getDate() + deltaDays);
-    const iso = d.toISOString().slice(0, 10);
-    if (_calNav.min && iso < _calNav.min) return;
-    if (_calNav.max && iso > _calNav.max) return;
-    try {
-      const r = await fetch('/api/rdv-slots?date=' + iso);
-      const data = await r.json();
-      if (data.error) return;
-      _calNav.date_iso = iso;
-      if (data.closed) continue;   // jour fermé → essaie le suivant dans la même direction
-      renderCalendarDay({ date_label: data.date_label, date_iso: data.date_iso, slots: data.slots });
-      return;
-    } catch (e) {
-      return;
-    }
-  }
-}
-
-document.getElementById('calendar-prev').addEventListener('click', () => _navigateCalendar(-1));
-document.getElementById('calendar-next').addEventListener('click', () => _navigateCalendar(1));
-
 function renderContent(state) {
   if (state.type === 'text') {
     document.getElementById('text-titre').textContent   = state.titre || '';
@@ -1434,9 +1315,6 @@ function renderContent(state) {
   } else if (state.type === 'input') {
     renderInputView(state);
     showView(inputView);
-  } else if (state.type === 'calendar') {
-    renderCalendarView(state);
-    showView(calendarView);
   } else {
     showView(idleEl);
   }

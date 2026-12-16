@@ -264,8 +264,6 @@ ASSIST_AUDIO = _env('ASSIST_AUDIO', 'robot').lower()
 N8N_HOTEL_WEBHOOK_URL = _env('N8N_HOTEL_WEBHOOK_URL', 'https://n8n.i-interim.com/webhook/recherche-hotel')
 N8N_NOTE_URL          = _env('N8N_NOTE_URL',          'https://n8n.i-interim.com/webhook/note')
 N8N_NOTE_SAVE_URL     = _env('N8N_NOTE_SAVE_URL',     'https://n8n.i-interim.com/webhook/note-save')
-# Page Google Calendar self-service de prise de RDV candidats (QR désactivé).
-RDV_INTERIM_BOOKING_URL = _env('RDV_INTERIM_BOOKING_URL', 'https://calendar.app.google/V1pLGm24Zn6LbtEN6')
 
 # ── Prévenir Samy : passerelle SMS + écran ESP32 (tools/visitor_notify_tool.py)
 SMS_GATEWAY_URL       = _env('SMS_GATEWAY_URL')
@@ -276,11 +274,7 @@ SMS_SAMY_PHONE        = _env('SMS_SAMY_PHONE')
 SAMY_SCREEN_URL       = _env('SAMY_SCREEN_URL')     # ex. http://<ip-esp32>/notify
 SAMY_SCREEN_TOKEN     = _env('SAMY_SCREEN_TOKEN')
 
-# ── Pipeline local (--engine local, squelette) ────────────────────────────────
-# vLLM tourne sur la Jetson Thor, serveur OpenAI-compatible (/v1/chat/completions)
-# joignable sur le réseau robot — pas Ollama (garbage output sur ce GPU).
-VLLM_HOST         = _env('VLLM_HOST', 'http://192.168.123.166:8000')
-VLLM_MODEL        = _env('VLLM_MODEL', 'Qwen/Qwen3-8B')
+# ── Voix locale Piper (annonces du robot, robot/piper_tts.py) ─────────────────
 PIPER_VOICE_MODEL = _env('PIPER_VOICE_MODEL', '/home/unitree/piper_voices/fr_FR-siwis-medium.onnx')
 
 
