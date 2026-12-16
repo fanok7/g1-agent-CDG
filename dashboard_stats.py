@@ -1,7 +1,7 @@
 """dashboard_stats.py — Dashboard de télémétrie du robot d'accueil G1 (Streamlit).
 
 Visualise les statistiques anonymes (questions, langues, sujets, satisfaction,
-appels, alertes, santé). Mode d'emploi complet : voir DASHBOARD.md.
+appels, alertes, santé). Mode d'emploi complet : voir docs/TELEMETRIE.md.
 
 (NB : nommé dashboard_stats.py et non dashboard.py — ce dernier existe déjà et
 est le superviseur ESP32, à ne pas écraser.)

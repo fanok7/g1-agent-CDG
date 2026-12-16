@@ -6,7 +6,7 @@ course réellement atteinte, erreur de suivi, courant, défauts, température, c
 de force et paume tactile.
 
 Travaille sur le registre **ANGLE** (0 = fermé, 1000 = ouvert), celui du service DDS
-officiel d'Unitree et du dataset WLA — voir archives/thor_sonic/WLA_INSPIRE_CONTRACT.md § 4.2.
+officiel d'Unitree et du dataset WLA — voir docs/archives/thor_sonic/WLA_INSPIRE_CONTRACT.md § 4.2.
 ⚠️ robot/hand_control.py utilise POS (sens inverse) : ne pas comparer les chiffres.
 
 Sécurité : s'arrête sur le premier défaut d'un doigt, le ramène en butée ouverte, et

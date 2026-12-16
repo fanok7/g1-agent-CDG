@@ -393,7 +393,7 @@ async def rating(request: Request):
 @app.get("/api/export-logs")
 async def export_logs(request: Request):
     """Télécharge le journal brut analytics_events.jsonl (télémétrie anonyme).
-    Alimente le dashboard Streamlit (dashboard_stats.py) — voir DASHBOARD.md."""
+    Alimente le dashboard Streamlit (dashboard_stats.py) — voir docs/TELEMETRIE.md."""
     if not _authorized(request):
         return _unauthorized()
     import analytics

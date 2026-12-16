@@ -14,7 +14,7 @@ relance de main.py.
 
 Variables lues AILLEURS que dans ce fichier (processus séparés qui n'importent
 pas config.py — tablet_server pour G1_ADMIN_TOKEN, sous-processus vision,
-services Thor, dashboards) : voir CLAUDE.md § Variables d'environnement.
+services Thor, dashboards) : voir README.md § Configuration.
 """
 import os
 from dotenv import load_dotenv
@@ -131,7 +131,7 @@ INSPIRE_HANDS = _env('INSPIRE_HANDS', '0') == '1'
 # Détection de chute / de feu (vision/fall_detection, vision/fire_detection).
 # True = main.py lance le sous-processus ET la boucle d'alerte correspondante,
 # et le prompt annonce la capacité. L'engine TensorRT doit avoir été exporté
-# avant (scripts/export_tensorrt.py, voir CLAUDE.md § Vision).
+# avant (voir vision/fall_detection/README.md).
 FALL_DETECTION = False
 FIRE_DETECTION = False
 
@@ -248,7 +248,7 @@ SPOTIFY_CLIENT_ID     = _env('SPOTIFY_CLIENT_ID')
 SPOTIFY_CLIENT_SECRET = _env('SPOTIFY_CLIENT_SECRET')
 SPOTIFY_DEVICE_NAME   = _env('SPOTIFY_DEVICE_NAME', 'G1 Robot')
 
-# ── Assistance humaine (voir ASSISTANCE.md) ───────────────────────────────────
+# ── Assistance humaine (voir docs/ASSISTANCE.md) ───────────────────────────────────
 N8N_ASSIST_WEBHOOK_URL = _env('N8N_ASSIST_WEBHOOK_URL', 'https://n8n.i-interim.com/webhook/assistance')
 # DAILY_API_KEY → salon neuf par appel (recommandé) ; sinon DAILY_ROOM_URL →
 # salon fixe créé à la main (dépannage, salon permanent et partagé).

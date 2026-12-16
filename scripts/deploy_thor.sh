@@ -11,7 +11,7 @@
 #   ./scripts/deploy_thor.sh --dry-run  # montre ce qui changerait, sans rien faire
 #   ./scripts/deploy_thor.sh --no-restart
 #
-# Voir THOR.md pour l'architecture, et le § Vision de CLAUDE.md.
+# Voir docs/THOR.md.
 set -euo pipefail
 
 THOR="${THOR_HOST:-unitree@192.168.123.166}"

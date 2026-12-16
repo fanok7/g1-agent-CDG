@@ -85,7 +85,6 @@ else:
     import tools.web_search        # noqa: F401
     import tools.database          # noqa: F401
     import tools.gesture_tool      # noqa: F401
-    #import tools.gmail             # noqa: F401 — désactivé, plus de capacité email
     import tools.airlabs_tools     # noqa: F401
     import tools.transport_tools   # noqa: F401
     import tools.googlemaps_tools  # noqa: F401
@@ -122,10 +121,7 @@ from agent.events import (send_audio_loop, receive_events_loop, face_greeting_lo
 from agent.shake_hand_loop import shake_hand_event_loop
 
 
-
-MINICONDA_PYTHON    = "/home/unitree/miniconda3/bin/python3"
 PYTHON38            = "/usr/bin/python3.8"
-FACE_ID_SCRIPT      = "/home/unitree/g1_agent_interim/vision/face_id/face_id.py"
 VISION_SRV_SCRIPT   = "/home/unitree/g1_agent_interim/vision/vision_server.py"
 VISION_FALL_SCRIPT  = "/home/unitree/g1_agent_interim/vision/fall_detection/main.py"
 VISION_FALL_CONFIG  = "/home/unitree/g1_agent_interim/vision/fall_detection/config/g1.yaml"
@@ -212,7 +208,7 @@ send_emotion("content")
 _child_procs: list = []
 
 
-def _start_subprocess(script: str, tag: str, python: str = MINICONDA_PYTHON,
+def _start_subprocess(script: str, tag: str, python: str = PYTHON38,
                       args=None) -> subprocess.Popen:
     proc = subprocess.Popen(
         [python, script, *(args or [])],
@@ -377,7 +373,6 @@ async def run():
         thor_remote.ensure_thor_vision_running()
         infra += [
             asyncio.ensure_future(_supervise(VISION_SRV_SCRIPT, "vision_server", PYTHON38)),
-            #asyncio.ensure_future(_supervise(FACE_ID_SCRIPT,    "face_id",       MINICONDA_PYTHON)),
         ]
         # Chute / feu : activés par config.FALL_DETECTION / config.FIRE_DETECTION
         # (sous-processus ici + boucle d'alerte dans le gather plus bas).

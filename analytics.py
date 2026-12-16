@@ -393,4 +393,4 @@ log_alert = logger.log_alert
 note_api_error = logger.note_api_error
 
 # L'agrégation/visualisation est désormais 100 % côté dashboard Streamlit
-# (dashboard_stats.py, voir DASHBOARD.md). Ce module ne fait plus QUE collecter.
+# (dashboard_stats.py, voir docs/TELEMETRIE.md). Ce module ne fait plus QUE collecter.

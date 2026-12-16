@@ -98,7 +98,7 @@ def stop() -> None:
 
 def _build_cmd() -> list:
     # Auth : credentials OAuth en cache (créés une fois via --enable-oauth, voir
-    # SPOTIFY_SETUP.md). librespot 0.8 les réutilise → connexion headless.
+    # scripts/spotify_setup.py). librespot 0.8 les réutilise → connexion headless.
     from config import SPOTIFY_DEVICE_NAME as name
     return [
         'librespot',

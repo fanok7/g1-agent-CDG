@@ -23,7 +23,7 @@ IPC fichiers :
 
 HTTP (port 8080) :
   /stream            → MJPEG UGREEN annoté (relu depuis face_id)
-  /stream/realsense  → MJPEG RealSense brut (hors service : voir THOR.md)
+  /stream/realsense  → MJPEG RealSense brut (hors service : voir docs/THOR.md)
   /detections        → JSON détections courantes
   /push_realsense    → POST (body = JPEG brut) — reçoit les frames RealSense depuis la Thor
   /push_ugreen_frame → POST (body = JPEG brut) — reçoit les frames UGREEN depuis la Thor

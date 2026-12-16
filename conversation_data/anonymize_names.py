@@ -14,14 +14,8 @@ des tours de conversation (turns[].text), remplacés par [NOM]. Ne touche PAS
 les numéros (badge, téléphone) ni les adresses — hors périmètre de cette
 demande, à traiter séparément si besoin (voir README.md § Limites).
 
-Méthode : un appel gpt-4o-mini par session (même pattern que le résumé de
-mail dans tools/gmail.py). Nécessite OPENAI_API_KEY — donc envoie le texte à
-OpenAI. Accepté pour l'instant car les conversations transitent de toute
-façon par l'API Realtime d'OpenAI (moteur "openai", actif aujourd'hui). Si le
-pipeline local (--engine local, agent_local/) devient la voie de production,
-cette étape devra être remplacée par un modèle tournant sur la Thor (Ollama)
-pour respecter la promesse "aucune donnée ne sort du robot" — voir
-changements/2026-09-23-pipeline-local-pourquoi.md.
+Méthode : un appel gpt-4o-mini par session. Nécessite OPENAI_API_KEY — donc
+envoie le texte à OpenAI, qui le reçoit déjà en temps réel par l'API Realtime.
 """
 
 import json

@@ -3,7 +3,7 @@
 
 Sert quand le flux MJPEG du port 8080 n'est pas joignable depuis le poste de
 travail : l'Orin NX est sur un autre sous-réseau que le PC et seul le SSH est
-routé (voir § Réseau de CLAUDE.md). VSCode affiche les .jpg dans l'éditeur, donc
+routé (voir docs/INFRASTRUCTURE.md § Machines). VSCode affiche les .jpg dans l'éditeur, donc
 un fichier dans le dépôt suffit à voir ce que regarde le robot — sans
 navigateur, sans tunnel, sans port à ouvrir.
 

@@ -110,7 +110,7 @@ def prepare():
     _patch_yaml()
     _hand   = RPSHand(side='r')
     # La RealSense n'est plus branchée en local sur l'Orin NX (migration
-    # Thor, voir THOR.md) : source=0 ouvrait un /dev/video0 qui n'existe plus
+    # Thor, voir docs/THOR.md) : source=0 ouvrait un /dev/video0 qui n'existe plus
     # ici. La Thor pousse ses frames RealSense dans ipc.REALSENSE_FRAME, lu
     # en mode "frame partagée" par RPSVision (voir rps_vision.py).
     _vision = RPSVision(MODEL_PATH, source=ipc.REALSENSE_FRAME)

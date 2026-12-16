@@ -45,7 +45,7 @@ import numpy as np
 
 import ipc
 
-_MODEL_PATH = os.path.join(ipc.REPO_ROOT, "ecapa_tdnn.onnx")
+_MODEL_PATH = os.path.join(ipc.REPO_ROOT, "models", "ecapa_tdnn.onnx")
 _VOICEPRINT_PATH = os.path.expanduser("~/.samy_voiceprint.npy")
 
 # À RECALIBRER avec la vraie voix de Samy (voir scripts/samy_voice_setup.py

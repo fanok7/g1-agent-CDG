@@ -110,7 +110,7 @@ class RPSVision:
         print(f"[INFO] Classes modèle : {model.names}")
 
         # La RealSense n'est plus branchée en local sur l'Orin NX (migration
-        # Thor, voir THOR.md) : /dev/video* ou un index numérique restent
+        # Thor, voir docs/THOR.md) : /dev/video* ou un index numérique restent
         # supportés pour les tests standalone sur PC, mais en production
         # `source` est le chemin de la frame RealSense poussée par la Thor
         # (ipc.REALSENSE_FRAME) — pas de /dev/video* à ouvrir, on relit juste
@@ -132,7 +132,7 @@ class RPSVision:
 
         # Débit de lecture plafonné pour la frame partagée : inutile de relire
         # (et de refaire tourner l'inférence TensorRT sur) le même fichier
-        # plus vite que la Thor ne le pousse (30 fps, voir THOR.md).
+        # plus vite que la Thor ne le pousse (30 fps, voir docs/THOR.md).
         _SHARED_FRAME_FPS = 15
         _shared_min_dt = 1.0 / _SHARED_FRAME_FPS
         _shared_last   = 0.0
