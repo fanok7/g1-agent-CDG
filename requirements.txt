@@ -1,46 +1,55 @@
-# Python 3.8 requis (SDK Unitree + TensorRT incompatibles avec versions supérieures)
+# Dépendances de l'agent sur la Jetson Orin NX — Python 3.8 système (SDK Unitree + TensorRT).
+# Versions = celles installées et validées sur le robot (2026-12-16).
+#   python3.8 -m pip install -r requirements.txt
+#
+# Hors pip :
+#   - unitree_sdk2py : dépôt /home/unitree/unitree_sdk2_python (lancer main.py depuis ce dossier,
+#     robot/audio.py importe son module `wav`)
+#   - Piper (voix des annonces) : binaire ~/piper/piper, voir robot/piper_tts.py
+#   - librespot (Spotify) : binaire, voir scripts/spotify_setup.py
+#   - TensorRT / CUDA : fournis par JetPack
+#   - face_id (InsightFace) tourne sur la Jetson Thor, pas ici (docs/THOR.md)
 
-# ── Core agent ─────────────────────────────────────────
-numpy
-sounddevice
-websockets
-python-dotenv
-requests
-pytz
+# ── Agent ───────────────────────────────────────────────
+numpy==1.23.5
+sounddevice==0.5.5
+websockets==13.1
+python-dotenv==1.0.1
+requests==2.32.4
+httpx==0.27.2
+pytz==2026.3.post1
+rapidfuzz==3.9.7
+onnxruntime==1.19.2          # vérification de la voix de Samy, filtre anti-bruit (désactivé)
+psutil==7.2.2                # télémétrie (analytics.py)
 
-# ── Vision ─────────────────────────────────────────────
-opencv-python
-Pillow
-pyrealsense2          # Intel RealSense D435I
-pyzbar                # scan QR codes (tool qr_tool)
+# ── Tablette (serveur FastAPI + SSE) ─────────────────────
+fastapi==0.124.4
+uvicorn==0.33.0
+Jinja2==3.1.6
+qrcode==7.4.2
 
-# ── Google APIs (Calendar + Gmail) ─────────────────────
-google-api-python-client
-google-auth
-google-auth-oauthlib  # scripts/calendar_setup.py + scripts/gmail_setup.py
+# ── Services en ligne ───────────────────────────────────
+supabase==2.6.0              # dossiers intérimaires, formations, badges
+google-api-python-client==2.197.0
+google-auth==2.50.0
+google-auth-oauthlib==1.3.0  # scripts/*_setup.py (OAuth Calendar / Gmail)
+daily-python==0.31.0         # audio de l'appel d'assistance (robot/call_audio.py)
 
-# ── Mains Inspire RH56E2 ───────────────────────────────
-pymodbus              # Modbus TCP (jeu RPS)
+# ── Vision (réception sur l'Orin, YOLO RealSense, modules chute/feu) ──
+opencv-python==4.13.0.92
+Flask==3.0.3                 # vision_server.py (flux MJPEG, port 8080)
+ultralytics==8.4.51
+PyYAML==6.0.3
+pyrealsense2==2.55.1.6486    # RealSense D435I (débranchée aujourd'hui)
 
-# ── ESP32 / bouche émotions (launch.py) ────────────────
-pyserial
+# ── Mains Inspire (démontées, code gardé) ───────────────
+pymodbus==3.6.9
 
-# ── Supabase (commenté — database.py non actif) ────────
-# supabase
+# ── Superviseur ESP32 (dashboard.py, port 8888) ─────────
+flask-sock==0.7.0
+pyserial==3.5
 
-# ── Pipeline local (--engine local, squelette — voir agent_local/) ─────
-# faster-whisper (CTranslate2) et torch (Silero VAD) : vérifier la
-# disponibilité de wheels aarch64 pour Python 3.8 sur ce Jetson avant
-# installation — pas de garantie équivalente aux paquets ci-dessus.
-faster-whisper
-# tokenizers >=0.19 n'a pas de wheel manylinux aarch64/cp38 sur PyPI : pip le
-# reconstruit alors depuis les sources (maturin/pyo3), ce qui produit un .so
-# cassé sur ce Jetson (`undefined symbol: PyInterpreterState_Get`, un
-# symbole absent en 3.8). Épinglé à 0.15.2, dernière version avec un wheel
-# prébuilt cp38-aarch64 — installer APRÈS faster-whisper, qui sinon tire la
-# 0.21.0 par défaut.
-tokenizers==0.15.2
-torch                  # Silero VAD (torch.hub) — CPU suffit
-scipy                  # resample_poly (agent_local/asr.py) — resampling anti-repliement 48k→16k
-# Piper piloté en sous-processus (binaire `piper`, pas le paquet Python) :
-# voir agent_local/tts.py pour l'installation du binaire + des voix .onnx.
+# ── Dashboard de télémétrie (dashboard_stats.py, port 8501) ──
+streamlit==1.40.1
+pandas==2.0.3
+openpyxl
