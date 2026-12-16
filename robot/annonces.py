@@ -73,7 +73,7 @@ def play_local(text: str) -> bool:
     de mode n'a de sens qu'au moment où elle arrive."""
     import numpy as np
     import sounddevice as sd
-    from agent_local.tts import synthesize      # PCM 16 bits mono 24 kHz
+    from robot.piper_tts import synthesize      # PCM 16 bits mono 24 kHz
     with _play_lock:
         pcm = synthesize(text)
         if not pcm:
@@ -165,7 +165,7 @@ def consumer_loop() -> None:
     est coupé pendant la phrase (même drapeau que la voix de l'agent)."""
     import numpy as np
     import ipc
-    from agent_local.tts import synthesize
+    from robot.piper_tts import synthesize
     from config import ECHO_GUARD_S
     from robot.audio import usb_write, _get_usb_mixer
 

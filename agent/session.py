@@ -28,10 +28,7 @@ _awakened_groups: set = set()
 
 
 def build_instructions() -> str:
-    """Contexte temporel (heure de Paris au démarrage) + SYSTEM_PROMPT actif.
-    Partagé entre le chemin OpenAI Realtime (connect() ci-dessous) et le
-    pipeline local (agent_local/orchestrator.py) — une seule source pour
-    cette logique plutôt qu'une copie par chemin."""
+    """Contexte temporel (heure de Paris au démarrage) + SYSTEM_PROMPT actif."""
     import pytz
     from datetime import timedelta
     _paris = pytz.timezone("Europe/Paris")

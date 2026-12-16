@@ -1,18 +1,17 @@
-"""agent_local/tts.py — synthèse vocale locale (Piper, CPU).
+"""robot/piper_tts.py — synthèse vocale locale (Piper, CPU), sans réseau.
 
-Piper piloté via son binaire CLI plutôt que son API Python interne (moins
-stable d'une version à l'autre) — même logique que `librespot` dans
-robot/spotify_player.py : un sous-processus, entrée/sortie par pipe, pas de
-fichier temporaire. Piper choisi pour la latence (voix ONNX légère, CPU
-temps-réel) plutôt que Kokoro (meilleure qualité mais plus lourd, GPU
-recommandé) — Kokoro reste une piste de qualité une fois la latence
-validée.
+Utilisée par robot/annonces.py : les annonces du robot (batterie, posture…)
+sortent sur l'Anker parce que le haut-parleur intégré du G1 est muet.
 
-Piper produit du PCM 16-bit mono à SON propre sample rate (dépend de la voix
-— souvent 22050 Hz) : on resample vers 24000 Hz avant robot.audio.play_audio,
-qui attend déjà ce format côté chemin OpenAI Realtime et resample lui-même en
-interne vers 16 kHz pour le haut-parleur (robot/audio.py) — aucune
-modification de ce module.
+Piper est piloté par son binaire (sous-processus, entrée/sortie par pipe, pas
+de fichier temporaire). Le paquet pip `piper-tts` n'a aucun wheel aarch64/cp38 :
+installer le binaire officiel (`rhasspy/piper`, tag `2023.11.14-2`, asset
+`piper_linux_aarch64.tar.gz`) dans `~/piper/`, et la voix `fr_FR-siwis-medium`
+(.onnx + .onnx.json, `rhasspy/piper-voices`) dans `~/piper_voices/` — chemin
+attendu par `config.PIPER_VOICE_MODEL`.
+
+Piper sort du PCM 16 bits mono à la fréquence de la voix (souvent 22050 Hz) :
+on le ramène à 24000 Hz, le format qu'attend robot.audio.
 """
 
 import json
@@ -28,8 +27,7 @@ def _find_piper_bin() -> str:
     # shutil.which('piper') dépend du PATH du shell courant — absent dans un
     # terminal ouvert avant l'ajout à ~/.bashrc, ou dans un service systemd
     # (qui ne source jamais .bashrc). Repli sur le chemin d'installation
-    # connu (~/piper/piper, voir changements/2026-09-24-vllm-migration.md)
-    # pour que le TTS marche indépendamment du shell qui a lancé main.py.
+    # connu (~/piper/piper) pour que le TTS marche indépendamment du shell qui a lancé main.py.
     found = shutil.which('piper')
     if found:
         return found

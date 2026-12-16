@@ -43,13 +43,6 @@ _parser.add_argument(
     "--no-translate", dest="translate", action="store_false",
     help="Désactive la traduction interprète (persona daneel conversationnel normal).",
 )
-_parser.add_argument(
-    "--engine", choices=["openai", "local"], default="openai",
-    help="Moteur conversationnel : 'openai' (API Realtime, défaut, comportement "
-         "actuel inchangé) ou 'local' (squelette Ollama+ASR+TTS local — voir "
-         "agent_local/, portée réduite : gestes + heure + arbre de décision "
-         "visiteur seulement).",
-)
 _parser.set_defaults(translate=None)
 _args, _ = _parser.parse_known_args()
 if _args.mode:
@@ -61,25 +54,6 @@ elif _args.translate is False:
 elif _args.mode == "daneel":
     # Par défaut, le mode daneel est interprète ; --no-translate le désactive.
     os.environ.setdefault("ROBOT_TRANSLATE", "1")
-
-if _args.engine == "local" and "G1_LOCAL_LD_PRELOAD_DONE" not in os.environ:
-    # ctranslate2 (faster-whisper, agent_local/asr.py) embarque sa propre copie
-    # de libgomp et la charge tardivement via dlopen — sur cette Jetson
-    # (aarch64/glibc), ça peut lever `cannot allocate memory in static TLS
-    # block` selon ce qui a déjà été chargé avant (dépend de l'environnement du
-    # shell, pas reproduit systématiquement). Fix standard : précharger une
-    # libgomp dès le lancement du process (LD_PRELOAD doit être positionné
-    # AVANT le démarrage de l'interpréteur, d'où le re-exec de soi-même) pour
-    # qu'elle soit comptée dans le budget TLS statique initial. Limité à
-    # --engine local : n'affecte jamais le chemin openai/cdg en service.
-    _gomp = ('/home/unitree/.local/lib/python3.8/site-packages/'
-             'ctranslate2.libs/libgomp-d22c30c5.so.1.0.0')
-    if not os.path.isfile(_gomp):
-        _gomp = '/usr/lib/aarch64-linux-gnu/libgomp.so.1'
-    os.environ["LD_PRELOAD"] = _gomp + (
-        ':' + os.environ["LD_PRELOAD"] if os.environ.get("LD_PRELOAD") else '')
-    os.environ["G1_LOCAL_LD_PRELOAD_DONE"] = "1"
-    os.execv(sys.executable, [sys.executable] + sys.argv)
 
 import config
 # Transmet aux sous-processus (vision_server…) le mode RÉELLEMENT retenu : sans
@@ -479,14 +453,7 @@ async def run():
 
 if __name__ == '__main__':
     try:
-        if _args.engine == "local":
-            # Squelette pipeline local (ASR -> Ollama -> validation -> TTS) —
-            # portée minimale, ne démarre ni tablette ni vision ni Spotify.
-            # Voir agent_local/orchestrator.py.
-            from agent_local.orchestrator import run_local
-            asyncio.run(run_local())
-        else:
-            asyncio.run(run())
+        asyncio.run(run())
     except KeyboardInterrupt:
         print('\n[G1] Au revoir !')
     finally:

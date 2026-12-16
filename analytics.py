@@ -44,9 +44,8 @@ LOG_PATH = os.path.join(_BASE_DIR, "tablet_server", "analytics_events.jsonl")
 # CHAQUE session est archivée ici à sa fin ("session_end", déclenché par
 # /reset dans tablet_server/server.py), plus les cas note ≤ 2★ ou appel
 # d'assistance ("low_rating"/"assistance_call") — décision produit du
-# 2026-09-24 : constituer un corpus de conversations réelles pour évaluer et
-# fine-tuner le pipeline local (voir changements/2026-09-23-pipeline-local-
-# pourquoi.md). Contient potentiellement des données personnelles (nom donné
+# 2026-09-24 : constituer un corpus de conversations réelles (évaluation du
+# prompt et des tools, fine-tuning éventuel). Contient potentiellement des données personnelles (nom donné
 # pour un RDV, numéro de badge, motif d'assistance médical...) — gitignoré,
 # jamais poussé sur un dépôt distant. Politique de rétention à définir avant
 # mise en production réelle (pas encore fait à ce stade). Voir
@@ -58,8 +57,7 @@ TRANSCRIPTS_PATH = os.path.join(_CONVERSATION_DATA_DIR, "transcripts_archive.jso
 # Dataset par TOUR (pas par session) : un enregistrement par échange complet
 # (question, tool_calls réels, réponse) — écrit à CHAQUE tour, pas seulement
 # en fin de session comme TRANSCRIPTS_PATH. Objectif : constituer un corpus
-# exploitable pour évaluer/fine-tuner le pipeline local (voir conversation_
-# data/README.md et changements/2026-09-23-pipeline-local-pourquoi.md).
+# exploitable pour l'évaluation ou un fine-tuning (voir conversation_data/README.md).
 # Mêmes précautions que TRANSCRIPTS_PATH : texte brut, gitignoré (conversation_
 # data/*.jsonl), jamais poussé sur un dépôt distant.
 TURNS_PATH = os.path.join(_CONVERSATION_DATA_DIR, "turns_dataset.jsonl")
@@ -326,8 +324,8 @@ class AnalyticsLogger:
     def log_turn(self, mode, user_text, assistant_text, tool_calls=None,
                  lang="fr", latency_ms=None, is_fallback=False):
         """Archive un tour complet (question + tool_calls réels + réponse),
-        texte BRUT — pour constituer le dataset d'évaluation/fine-tuning du
-        pipeline local (voir conversation_data/README.md). `tool_calls` :
+        texte BRUT — dataset d'évaluation / fine-tuning (voir
+        conversation_data/README.md). `tool_calls` :
         liste de {"name", "args", "status"}, déjà accumulée côté appelant
         (agent/events.py) sur la durée du tour. Mêmes précautions que
         `log_transcript` : gitignoré, jamais poussé, peut contenir du PII."""
