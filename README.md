@@ -23,6 +23,26 @@ et le visage.
 
 [![Démo](https://img.youtube.com/vi/pPBh3XzLi3g/hqdefault.jpg)](https://www.youtube.com/watch?v=pPBh3XzLi3g)
 
+## Schémas
+
+Cliquer sur un schéma ouvre la doc qui l'explique. Sources modifiables (draw.io) dans
+[docs/schemas/](docs/schemas/).
+
+<table>
+  <tr>
+    <td align="center"><a href="docs/INFRASTRUCTURE.md"><img src="docs/schemas/schema_infrastructure.png" alt="Vue d'ensemble : Orin NX et Thor" width="380"/></a><br/>Infrastructure : Orin NX et Thor</td>
+    <td align="center"><a href="docs/THOR.md"><img src="docs/schemas/schema_thor.png" alt="Vision sur la Thor, réception sur l'Orin NX" width="380"/></a><br/>Vision sur la Thor</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/THOR.md"><img src="docs/schemas/schema_4_cameras.jpg" alt="Les 4 caméras du robot" width="380"/></a><br/>Les 4 caméras du robot</td>
+    <td align="center"><a href="docs/TABLETTE.md"><img src="docs/schemas/schema_tablette.png" alt="Tablette et Orin NX : USB, SSE et POST" width="380"/></a><br/>Tablette tactile</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/ASSISTANCE.md"><img src="docs/schemas/schema_assistance.png" alt="Déroulé d'un appel d'assistance" width="380"/></a><br/>Appel d'assistance humaine</td>
+    <td></td>
+  </tr>
+</table>
+
 ## Le matériel aujourd'hui
 
 Le robot n'est pas dans sa configuration d'origine. Ces écarts expliquent la plupart des
