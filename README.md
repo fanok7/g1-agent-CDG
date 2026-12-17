@@ -23,6 +23,9 @@ et le visage.
 
 [![Démo](https://img.youtube.com/vi/pPBh3XzLi3g/hqdefault.jpg)](https://www.youtube.com/watch?v=pPBh3XzLi3g)
 
+
+[![Démo](https://img.youtube.com/vi/nA118El9H3k/hqdefault.jpg)](https://www.youtube.com/shorts/nA118El9H3k)
+
 ## Schémas
 
 Cliquer sur un schéma ouvre la doc qui l'explique. Sources modifiables (draw.io) dans
